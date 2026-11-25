@@ -1238,3 +1238,11 @@ table.fab-t tfoot td { border-top: 1.5px solid var(--line); background: var(--su
 .drawer .dv2-stat b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .drawer .rtw-panel div.kv .k, .drawer table.t.sum-t.kv th { text-transform: none; letter-spacing: 0; font-size: 13px; font-weight: 500; color: var(--ink-faint); }
 .drawer .mail-t th { text-transform: none; letter-spacing: 0; }
+
+/* 26 Nov 2026: a step's sections as blocks at the top; only the chosen one shows */
+.step-blocks { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
+.step-block { display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink-soft); font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.step-block:hover { border-color: var(--accent); color: var(--ink); }
+.step-block.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.step-block-dot { width: 8px; height: 8px; border-radius: 50%; } .step-block-dot.risk { background: var(--risk); } .step-block-dot.warn { background: var(--warn); }
+.step-block.on .step-block-dot { box-shadow: 0 0 0 2px var(--accent-ink); }

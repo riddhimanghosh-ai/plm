@@ -18,6 +18,7 @@ import { MaterialsPanel } from './FactoryRtw';
 import { RecordTail } from './RecordTail';
 import { ItemLinesSection } from './ItemLines';
 import { StepStats } from './StepStats';
+import { StepBlocks } from './StepBlocks';
 import { PackSection, CostQuerySection, PoSection, PoCostsSection, PoInvoicesSection, TnaPlanSection, QcChecksSection, InvoiceSection, ReceivedSection, WarehouseCount, CogsSection, RemarksLog, remarksCountOf, PoFabricsSection, EnigmaSection } from './RtwChain';
 import { SOURCE_LABEL } from '../domain/rtwJourney';
 import { countedBy3plOf, poFabricsOf, packReadyOf } from '../domain/rtwPack';
@@ -134,7 +135,7 @@ export function RtwRequirement({ o, initial, scope }: { o: ProductionOrder; init
             {!x.on && x.now && <div className={`step-next ${x.tone ?? 'warn'}`}><div className="min-w-0"><b>{x.now.charAt(0).toUpperCase() + x.now.slice(1)}</b><p>{x.act ? `${RTW_ACTOR_LABEL[x.act]} acts next on this step.` : 'Next on this step.'}</p></div>{x.act && <span className={`pill role-${roleClass(x.act)}`}>{RTW_ACTOR_LABEL[x.act]}</span>}</div>}
             <StepStats step={x.key} o={o} />
           </div>; })()}
-        <div className={view === 'blocks' ? 'rtw-blocks' : undefined}>
+        <StepBlocks stepKey={open} className={view === 'blocks' ? 'rtw-blocks' : undefined}>
     {at('pack') && scoped !== 'sourcing' && <div className="rtw-full pb-3"><Section title="The ask" collapsible={false} right={<span className="pill role-design">Category</span>}>
       {editable ? <div className="grid gap-2.5 py-1" style={{ gridTemplateColumns: 'repeat(3,1fr)' }}>
         <Field label="Order qty"><Input type="number" value={qty} onChange={e => setQty(e.target.value)} /></Field>
@@ -199,7 +200,7 @@ export function RtwRequirement({ o, initial, scope }: { o: ProductionOrder; init
     {at('cogs') && <CogsSection o={o} finance={design} />}
 
     {at('invoices') && <div className="rtw-full"><PoInvoicesSection o={o} prod={prod || role === 'finance'} /></div>}
-        </div>
+        </StepBlocks>
       </div>
     </div></div>
 
