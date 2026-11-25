@@ -1280,3 +1280,4 @@ table.fab-t tfoot td { border-top: 1.5px solid var(--line); background: var(--su
 .drawer .dv2-stats:not(.step-stats) { gap: 10px; } .drawer .dv2-stats:not(.step-stats) .dv2-stat { padding: 6px 12px; } .drawer .dv2-stats:not(.step-stats) .dv2-stat b { font-size: 17px; }
 .drawer .dv2-act { padding: 10px 14px; } .drawer .dv2-act b { font-size: 14px; } .drawer .dv2-act p { font-size: 12.5px; margin-top: 2px; }
 .drawer .drawer-body.px-5.py-4 { padding-top: 10px; }
+.drawer .tna-move { scroll-margin-bottom: 80px; }

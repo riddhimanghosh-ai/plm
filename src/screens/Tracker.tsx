@@ -4,7 +4,7 @@
    is the sheet's own three columns, Plan | Revised | Actual, per row, with a
    reason whenever a date moves. A late actual pushes every open step behind
    it by the same days, automatically. */
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useApp, useAppStore } from '../store';
 import type { Milestone, ProductionOrder } from '../domain/types';
@@ -336,6 +336,9 @@ export function MilestoneGrid({ o, editable, bare, dense }: { o: ProductionOrder
   const { setMilestone, skipMilestone } = useApp();
   const [view, setView] = useState<'flow' | 'table'>('flow');
   const [open, setOpen] = useState<string | null>(null);
+  /* 26 Nov 2026: clicking a block brings its editor into view, so the dates and remarks show without scrolling by hand */
+  const wrap = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (!open) return; const t = setTimeout(() => wrap.current?.querySelector('.tna-editor')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 60); return () => clearTimeout(t); }, [open]);
   const [draft, setDraft] = useState<Record<string, Partial<Milestone>>>({});
   const d = (m: Milestone) => ({ ...m, ...draft[m.key] });
   const changed = (m: Milestone) => !!draft[m.key] || !!(m as Milestone & { na?: boolean }).na;
@@ -347,7 +350,7 @@ export function MilestoneGrid({ o, editable, bare, dense }: { o: ProductionOrder
     const was = m.revised ?? m.plan; const now = p.actual ?? p.revised ?? null;
     const days = now && was && !(m as Milestone & { na?: boolean }).na ? Math.round((new Date(now).getTime() - new Date(was).getTime()) / DAY) : 0;
     const i = o.milestones.findIndex(x => x.key === m.key); const later = i < 0 ? [] : o.milestones.slice(i + 1).filter(x => !x.actual && !x.skipped);
-    if (days !== 0 && later.length) { setPend({ m, p, days, later, mode: 'all', pick: later.map(x => x.key) }); return true; }
+    if (days !== 0 && later.length) { setPend({ m, p, days, later, mode: 'all', pick: later.map(x => x.key) }); setTimeout(() => wrap.current?.querySelector('.tna-move')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 60); return true; }
     commit(m, p, { keys: [], days: 0 }); return false; };
   const movePanel = pend && (() => { const { m, p, days, later, mode, pick } = pend; const keys = mode === 'all' ? later.map(x => x.key) : mode === 'none' ? [] : pick;
     const last = o.milestones[o.milestones.length - 1]; const lastMoves = !!last && keys.includes(last.key);
@@ -371,7 +374,7 @@ export function MilestoneGrid({ o, editable, bare, dense }: { o: ProductionOrder
   const faint = { color: 'var(--ink-faint)' } as const;
   const editing = open ? live.find(m => m.key === open) ?? null : null;
 
-  const editor = (m: Milestone) => { const v = d(m); return <div className="mt-3 p-3" style={{ border: '1px solid var(--accent)', borderRadius: 8, background: 'color-mix(in srgb, var(--accent) 5%, #fff)' }}>
+  const editor = (m: Milestone) => { const v = d(m); return <div className="mt-3 p-3 tna-editor" style={{ scrollMarginTop: 16, scrollMarginBottom: 80, border: '1px solid var(--accent)', borderRadius: 8, background: 'color-mix(in srgb, var(--accent) 5%, #fff)' }}>
     <div className="flex items-center gap-2 mb-2"><span className="font-medium">{m.key}</span><span className="text-[11.5px]" style={faint}>{ROLE_LABEL[m.owner]} · {m.stage.replace('-', ' ')}</span><button className="ml-auto text-[12px]" style={faint} onClick={() => setOpen(null)}>close ×</button></div>
     {editable ? <div className="flex flex-wrap gap-2 items-end">
       <Field label="Plan"><Input type="date" value={dateInput(v.plan)} onChange={e => setDraft(x => ({ ...x, [m.key]: { ...x[m.key], plan: fromDateInput(e.target.value) ?? m.plan } }))} style={{ width: 140 }} /></Field>
@@ -456,7 +459,7 @@ export function MilestoneGrid({ o, editable, bare, dense }: { o: ProductionOrder
     <div className="text-[11.5px] py-2" style={faint}>A new revised or actual date asks which later steps move with it: all of them, the ones you pick, or none. A revised date wants a reason.</div>
   </>;
 
-  const body = <>{!editable && <ActsBy role="production" does="logs each milestone's actual or revised date and the reason it moved" />}{view === 'flow' ? flow : table}</>;
+  const body = <div ref={wrap}>{!editable && <ActsBy role="production" does="logs each milestone's actual or revised date and the reason it moved" />}{view === 'flow' ? flow : table}</div>;
   return bare ? body : <Section title={`Time & action · ${o.milestones.length} of ${MILESTONES.length} steps planned`} right={<OwnerPill editable={editable} owner="Production" />}>{body}</Section>;
 }
 
