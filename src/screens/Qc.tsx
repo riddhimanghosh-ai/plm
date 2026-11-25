@@ -56,7 +56,7 @@ export function Qc() {
       <td className="text-[12.5px]"><VendorLink id={r.o.vendorId} /></td>
       <td className="text-[12px]" style={{ whiteSpace: 'nowrap' }}>{fmtDate(r.pt.due)}</td>
       <td>{statusCell(r)}</td>
-      <td className="text-[12px]" style={{ whiteSpace: 'normal', maxWidth: 240, color: r.pt.last?.result === 'fail' ? 'var(--risk)' : undefined }}>{r.pt.last?.remarks || <span style={faint}>—</span>}</td>
+      <td className="text-[12px]" style={{ whiteSpace: 'normal', maxWidth: 240, color: r.pt.last?.result === 'fail' ? 'var(--risk)' : undefined }}>{r.pt.last?.remarks || (r.pt.last?.file ? null : <span style={faint}>—</span>)}{r.pt.last?.file && <div><span className="att-chip"><span aria-hidden>📎</span>{r.pt.last.file}</span></div>}</td>
       <td className="text-[12px]" style={{ whiteSpace: 'normal', maxWidth: 220, fontStyle: 'italic', color: 'var(--ink-soft)' }}>{r.pt.last?.aesthetic || <span style={{ ...faint, fontStyle: 'normal' }}>—</span>}</td>
       {dueCell(r.o)}{action(r)}
     </tr>)}</tbody></table></Card>;
@@ -91,7 +91,7 @@ export function Qc() {
           <td className="text-[12.5px]"><VendorLink id={r.o.vendorId} /><div className="text-[11px]" style={faint}>{db.vendors.find(v => v.id === r.o.vendorId)?.location}</div></td>
           <td><div className="font-medium">{r.pt.label}</div><div className="text-[11px]" style={faint}>{r.pt.hint}</div></td>
           <td>{statusCell(r)}</td>
-          <td className="text-[12px]" style={{ whiteSpace: 'normal', maxWidth: 260, color: r.pt.last?.result === 'fail' ? 'var(--risk)' : undefined }}>{r.pt.last?.remarks || <span style={faint}>—</span>}</td>
+          <td className="text-[12px]" style={{ whiteSpace: 'normal', maxWidth: 260, color: r.pt.last?.result === 'fail' ? 'var(--risk)' : undefined }}>{r.pt.last?.remarks || (r.pt.last?.file ? null : <span style={faint}>—</span>)}{r.pt.last?.file && <div><span className="att-chip"><span aria-hidden>📎</span>{r.pt.last.file}</span></div>}</td>
           {dueCell(r.o)}{action(r)}
         </tr>)}</tbody>
       </table></Card>}

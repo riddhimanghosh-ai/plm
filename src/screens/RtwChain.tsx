@@ -614,7 +614,7 @@ const QC_CHECKLIST: Record<QcPoint, string[]> = {
 export function QcChecksSection({ o, qc, compact }: { o: ProductionOrder; qc: boolean; compact?: boolean }) {
   const { recordQcCheck } = useApp();
   const pts = qcPointsOf(o); const [remarks, setRemarks] = useState('');
-  const [ticks, setTicks] = useState<Record<string, boolean>>({}); const [aes, setAes] = useState('');
+  const [ticks, setTicks] = useState<Record<string, boolean>>({}); const [aes, setAes] = useState(''); const [qcFile, setQcFile] = useState('');
   const open = pts.find(x => x.state === 'due' || x.state === 'failed') ?? null;
   const passed = pts.filter(x => x.state === 'passed').length; const live = pts.filter(x => x.state !== 'na').length;
   if (!o.poNo) return <Section title="QC" collapsible={false}><div className="text-[12.5px] py-1" style={faint}>PP sample, size set, then three line inspections.</div></Section>;
@@ -627,7 +627,7 @@ export function QcChecksSection({ o, qc, compact }: { o: ProductionOrder; qc: bo
         <div className="qc-body">
           <div className="qc-label">{x.label}{x.state === 'due' && <span className="pill warn ml-1" style={{ fontSize: 10 }}>now{x.sinceDays ? ` · ${x.sinceDays}d` : ''}</span>}{x.state === 'failed' && <span className="pill risk ml-1" style={{ fontSize: 10 }}>failed</span>}</div>
           <div className="qc-sub">{x.state === 'passed' ? `passed ${fmtDate(last?.on ?? x.due)}${last?.by ? ` · ${last.by}` : ''}` : x.state === 'failed' ? `failed ${fmtDate(last!.on)} · ${last!.by}` : x.state === 'due' ? `since ${fmtDate(x.due)}` : x.state === 'na' ? 'not on this plan' : x.hint}</div>
-          {!compact && hist.filter(c => c.remarks || c.aesthetic).map((c, k) => <div key={k} className="qc-remark" style={{ color: c.result === 'fail' ? 'var(--risk)' : 'var(--ink-soft)' }}>{c.result === 'fail' ? '✗' : '✓'} {c.remarks}{c.aesthetic ? <span style={{ fontStyle: 'italic' }}> · {c.aesthetic}</span> : null}</div>)}
+          {!compact && hist.filter(c => c.remarks || c.aesthetic || c.file).map((c, k) => <div key={k} className="qc-remark" style={{ color: c.result === 'fail' ? 'var(--risk)' : 'var(--ink-soft)' }}>{c.result === 'fail' ? '✗' : '✓'} {c.remarks}{c.aesthetic ? <span style={{ fontStyle: 'italic' }}> · {c.aesthetic}</span> : null}{c.file ? <> <span className="att-chip"><span aria-hidden>📎</span>{c.file}</span></> : null}</div>)}
         </div>
       </li>; })}</ol>
     {/* the one card QC works in */}
@@ -636,10 +636,11 @@ export function QcChecksSection({ o, qc, compact }: { o: ProductionOrder; qc: bo
       <div className="qc-list">{list.map(item => <label key={item} className={`qc-item${ticks[item] ? ' on' : ''}`}><input type="checkbox" checked={!!ticks[item]} onChange={e => setTicks(t => ({ ...t, [item]: e.target.checked }))} /><span>{item}</span></label>)}</div>
       <Field label="Technical remarks · what was measured, what was found"><Input value={remarks} onChange={e => setRemarks(e.target.value)} placeholder={open.state === 'failed' ? 'what the factory corrected, what is still off' : 'e.g. chest within tolerance; placket 2.5 cm against 3 cm on the tech pack'} /></Field>
       {(open.key === 'pps' || open.key === 'size-set') && <Field label="Aesthetic remarks · look, hand, finish"><Input value={aes} onChange={e => setAes(e.target.value)} placeholder="e.g. collar roll clean; colour a touch brighter than the swatch" /></Field>}
+      <Field label="Remarks as a file · optional" hint="a QC report, photos or a measurement sheet; it goes to the factory and the merchandiser with the remarks"><div className="flex gap-1.5 items-center"><label className="file-btn"><input type="file" accept=".pdf,.jpg,.jpeg,.png,.xlsx,.xls,.doc,.docx" onChange={e => { const f = e.target.files?.[0]; if (f) setQcFile(f.name); }} />Attach</label>{qcFile ? <span className="att-chip"><span aria-hidden>📎</span>{qcFile}<button type="button" className="vlink ml-1" onClick={() => setQcFile('')}>×</button></span> : <span className="text-[12px]" style={faint}>no file</span>}{!qcFile && <button type="button" className="vlink text-[12px]" onClick={() => setQcFile(`qc-${open.key}-${(o.poNo ?? o.id).replace(/[^A-Za-z0-9]+/g, '-')}.pdf`)}>use a sample file</button>}</div></Field>
       <div className="flex gap-2 items-center flex-wrap pt-2">
-        <Button variant="primary" disabled={!allTicked} onClick={() => { recordQcCheck(o.id, open.key as QcPoint, 'pass', remarks.trim(), aes.trim() || null); setRemarks(''); setAes(''); setTicks({}); }}>Pass {open.label.toLowerCase()}</Button>
-        <Button variant="danger" disabled={!remarks.trim()} onClick={() => { recordQcCheck(o.id, open.key as QcPoint, 'fail', remarks.trim(), aes.trim() || null); setRemarks(''); setAes(''); setTicks({}); }}>Fail · send remarks</Button>
-        <span className="text-[11.5px]" style={faint}>{!allTicked ? 'tick every line to pass · a fail needs remarks' : 'a pass logs the TNA block; a fail goes to the factory and the merchandiser'}</span>
+        <Button variant="primary" disabled={!allTicked} onClick={() => { recordQcCheck(o.id, open.key as QcPoint, 'pass', remarks.trim(), aes.trim() || null, qcFile || null); setRemarks(''); setAes(''); setTicks({}); setQcFile(''); }}>Pass {open.label.toLowerCase()}</Button>
+        <Button variant="danger" disabled={!remarks.trim() && !qcFile} onClick={() => { recordQcCheck(o.id, open.key as QcPoint, 'fail', remarks.trim(), aes.trim() || null, qcFile || null); setRemarks(''); setAes(''); setTicks({}); setQcFile(''); }}>Fail · send remarks</Button>
+        <span className="text-[11.5px]" style={faint}>{!allTicked ? 'tick every line to pass · a fail needs remarks or a file' : 'a pass logs the TNA block; a fail goes to the factory and the merchandiser'}</span>
       </div>
     </div> : <div className="pt-2"><ActsBy role="qc" does={open.state === 'failed' ? `checks the ${open.label.toLowerCase()} again once the factory resubmits` : `passes or fails the ${open.label.toLowerCase()}; the merchandiser sees the remarks`} /></div>)}
     {!open && passed < live && <div className="text-[12.5px] pt-2" style={faint}>Nothing for QC right now; the next point opens when the factory logs the step before it.</div>}

@@ -235,7 +235,7 @@ export interface AppState {
   replyCostQuery(orderId: string, vendorId: string, reply: Omit<CostReply, 'vendorId' | 'repliedOn'>): void;   // the factory's reply on the form (logged here in the prototype)
   raisePoOnReply(orderId: string, vendorId: string, fabricBy: FabricBy, doc?: PoDoc | null, poNo?: string | null): void;   // Nitin decides the cloth (BSC sends · factory buys from BSC's vendor · factory's own) before the PO; delivery location follows the requirement's semi-stitched flag   // Nitin: the PO on one reply, mailed with the delivery location and the TNA form
   submitTnaPlan(orderId: string, plans?: Record<string, string>): void;    // merchandiser: the planned dates back from the factory
-  recordQcCheck(orderId: string, point: QcPoint, result: 'pass' | 'fail', remarks: string, aesthetic?: string | null): void;   // QC: a pass closes the TNA block
+  recordQcCheck(orderId: string, point: QcPoint, result: 'pass' | 'fail', remarks: string, aesthetic?: string | null, file?: string | null): void;   // QC: a pass closes the TNA block
   reviseTarget(orderId: string, field: 'targetInhouse' | 'targetCost', to: string | number, why: string): void;   // category, when every factory reply is over target; was → now stays on the record
   /* 17 Nov 2026 */
   askPoApproval(orderId: string, vendorId: string, fabricBy: FabricBy, needs: ApproverRole[], deadline: string, note: string | null, doc: PoDoc): void;
@@ -1574,11 +1574,11 @@ const touch = (fn: (db: Db) => void, msg?: string, tone: Toast['tone'] = 'ok') =
         log(o, `TNA form back from the factory · planned dates for ${o.milestones.filter(m => !m.skipped).length} steps`); },
         'Planned dates on the TNA. The merchandiser follows them up from here.');
     },
-    recordQcCheck(orderId, point, result, remarks, aesthetic = null) {
+    recordQcCheck(orderId, point, result, remarks, aesthetic = null, file = null) {
       touch(db => { const o = db.orders.find(x => x.id === orderId); if (!o) return; const pt = QC_POINTS.find(p => p.key === point); if (!pt) return;
-        o.qcChecks = o.qcChecks ?? []; o.qcChecks.push({ point, on: now(), by: who(), result, remarks, aesthetic: aesthetic || null });
+        o.qcChecks = o.qcChecks ?? []; o.qcChecks.push({ point, on: now(), by: who(), result, remarks, aesthetic: aesthetic || null, file: file || null });
         if (result === 'pass') { const m = o.milestones.find(x => x.key === pt.closes); if (m && !m.actual) m.actual = now(); }
-        log(o, `QC · ${pt.label} ${result === 'pass' ? 'passed' : 'failed'}${remarks ? ` · ${remarks}` : ''}`); },
+        log(o, `QC · ${pt.label} ${result === 'pass' ? 'passed' : 'failed'}${remarks ? ` · ${remarks}` : ''}${file ? ` · file ${file}` : ''}`); },
         result === 'pass' ? 'Passed. The TNA block is logged; the merchandiser sees it.' : 'Failed with remarks. The factory corrects and resubmits; the merchandiser sees the remarks.');
     },
     reviseTarget(orderId, field, to, why) {

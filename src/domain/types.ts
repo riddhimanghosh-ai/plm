@@ -251,7 +251,7 @@ export interface CostReply { vendorId: string; cost: number; fabricBy?: FabricBy
 export interface MailDraft { to: string[]; cc: string[]; subject: string; body: string }   // a mail PLM composed, as the sender edited it before sending
 export interface CostQuery { sentOn: string; by: string; deadline: string; to: string[]; cc: string[]; factoryIds: string[]; replies: CostReply[]; mail?: MailDraft | null; files?: Record<string, string[]> | null }   // files: what each factory was sent (16 Nov 2026); none = every file
 export type QcPoint = 'pps' | 'size-set' | 'initial' | 'midline' | 'final';
-export interface QcCheck { point: QcPoint; on: string; by: string; result: 'pass' | 'fail'; remarks: string; aesthetic?: string | null }   // aesthetic: look, hand, finish — beside the technical remarks (samples)
+export interface QcCheck { point: QcPoint; on: string; by: string; result: 'pass' | 'fail'; remarks: string; aesthetic?: string | null; file?: string | null }   // file (26 Nov 2026): QC's remarks as a file, optional — a report, photos, a measurement sheet   // aesthetic: look, hand, finish — beside the technical remarks (samples)
 export type DeliveryLocation = '3PL warehouse' | 'Vasai · in-house';
 /* the factory PO as a document (16 Nov 2026): item lines per colour with the size break-up and a rate, other charges, GST and the terms */
 export interface PoLine { id: string; colour: string; sizes: { size: string; qty: number }[]; rate: number; hsn?: string | null }
