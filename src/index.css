@@ -1233,3 +1233,4 @@ table.fab-t tfoot td { border-top: 1.5px solid var(--line); background: var(--su
 .drawer table.t td { padding-top: 11px; padding-bottom: 11px; }
 .drawer table.t td.num, .drawer table.t th.num { font-family: var(--body); }
 .drawer .field label, .drawer .field > .cap { text-transform: none; letter-spacing: 0; font-size: 12.5px; }
+.drawer span.label { text-transform: none; letter-spacing: 0; font-size: 12.5px; font-weight: 600; color: var(--ink-soft); }
