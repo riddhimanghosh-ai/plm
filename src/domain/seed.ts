@@ -9,7 +9,7 @@
 import type { LostSale, SwatchBookRequest, CreditEntry, OptionRequest, RequestOption, ConceptFabricOption, FabricBrief, ReturnCase, StockWriteOff, FitSample, Grn, Attachment, Concept, Block, Db, Escalation, Fabric, ProductionOrder, RtwOption, Vendor, GarmentCategory, Thread, Comment, RoleId, CustomerOrder, StockRequest, Launch, ProductionPlan, ExtraFabricRequest, FactoryOutput, Scan, SwatchBook, TrimItem, StockTransfer, FabricQuote, FabricPo, SampleRound , PlanningReview, RequirementPack, PrepStep, PrepEvent, SwatchDispatch } from './types';
 import { mainSizesOf, FIT_SAMPLE_FITS, FIT_SAMPLE_SIZES, SHEET_OPTIONS, MEASUREMENTS, defaultSpec, defaultPattern, PEOPLE, SIZE_SETS, MERCHANDISERS, DELAY_REASONS, RTW_SUBCATS, RANGES, STORES, isBottoms, BOTTOM_SIZES, SHIRT_SIZES, MTM_FITS, TRIM_MASTER, COLLAR_STYLES, POCKETS, EXTRA_FABRIC_REASONS, EXTRA_FABRIC_PANELS, PANEL_METRES, BOOK_EDITION, BIG_STORES, MTM_SWATCH_BOOKS } from './reference';
 import { REAL_MTM_FABRICS, REAL_BLOCKS, REAL_RTW_SHIRTS, REAL_RTW_BOTTOMS, REAL_MERCH, REAL_DROPS, REAL_STO } from './realdata';
-import { poDraftOf, supplyLinesOf, marketingDraftOf } from './rtwPack';
+import { poDraftOf, supplyLinesOf, marketingDraftOf, poLedgerOf, directCostOf } from './rtwPack';
 import { RTW_ONLY } from './edition';
 import { sourcingModeOf, buildMilestones, TODAY, addDays, iso, riskOf, coverageOf, defaultBom, defaultCosting, parseMentions, defaultLaunchPieces, daysBetween, consumptionFor, daysAgo, defaultMaterials, mintBespokeCode } from './engines';
 
@@ -1650,6 +1650,34 @@ orders.forEach(o => { if (!o.sizeBreakup?.length) return; const sum = (b: { qty:
   const on = o.poApproval?.askedOn ?? (o.poDate ? iso(addDays(o.poDate, -2)) : iso(TODAY));
   const pending = !o.poNo && !!o.poApproval && waiting < 1 && !o.poApproval.decisions.length; if (pending) waiting++;
   o.stockCheck = { on, checkedOn: pending ? null : iso(addDays(on, 1)), by: pending ? null : 'Desai', lines }; }); }
+/* 25 Nov 2026: the money adds up on every raised PO.
+   1. Where BSC sends material, the PO price per piece includes it (BSC invoices the factory for it, so the two net off);
+      before, the PO was priced as if the factory brought nothing, and BSC's invoice came to more than the PO.
+   2. What was packed and counted in never exceeds the pieces on the PO.
+   3. Payments follow the net payable: the advance is a share of it, and a closed PO is paid in part or in full, never more.
+   4. The MRP in Enigma is cost × the multiplier. */
+orders.forEach((o, i) => { if (!o.poNo || !o.poDoc) return;
+  const pcsOf = () => o.poDoc!.lines.reduce((a, l) => a + l.sizes.reduce((b, x) => b + x.qty, 0), 0) || o.orderQty;
+  const pcs = pcsOf();
+  const supply = (o.poInvoices ?? []).filter(x => x.direction === 'bsc-to-factory' && (x.doc ?? 'invoice') === 'invoice').reduce((a, x) => a + x.amount, 0);
+  if (supply > 0) { const add = Math.ceil(supply / pcs / 1.05);
+    o.poDoc.lines.forEach(l => { l.rate += add; }); o.finalFob = (o.finalFob ?? o.targetCost) + add;
+    if (o.fabricNominated) o.poDoc.priceBasis = 'FOB · BSC sends the cloth and invoices the factory for it'; }
+  /* receipts and the packing list stay within the PO */
+  const lots = o.receipts ?? []; const got = lots.reduce((a, l) => a + l.qty + l.rejected, 0);
+  if (got > pcs) { const target = pcs - (i % 4 === 0 ? Math.round(pcs * 0.03) : 0); const k = target / got; lots.forEach(l => { l.qty = Math.floor(l.qty * k); l.rejected = Math.floor(l.rejected * k); if (l.bySize) Object.keys(l.bySize).forEach(sz => { l.bySize![sz] = Math.floor(l.bySize![sz] * k); }); });
+    const left = target - lots.reduce((a, l) => a + l.qty + l.rejected, 0); if (lots[0] && left > 0) lots[0].qty += left; }
+  if (o.invoice) { const packed = o.invoice.packedPcs ?? o.invoice.packingList.reduce((a, x) => a + x.qty, 0);
+    if (packed > pcs) { const k = pcs / packed; o.invoice.packingList = o.invoice.packingList.map(x => ({ size: x.size, qty: Math.floor(x.qty * k) })); if (o.invoice.packedPcs != null) o.invoice.packedPcs = pcs; } }
+  /* a PO closed far short reads as an error in the demo: keep the short within 10% */
+  { const lt = o.receipts ?? []; const have = lt.reduce((a, x) => a + x.qty + x.rejected, 0); const floor = Math.round(pcs * 0.9);
+    if (lt.length && o.status === 'Closed' && have < floor) lt[lt.length - 1].qty += floor - have; }
+  /* payments from the net payable */
+  const l = poLedgerOf(o); const net = Math.max(0, l.payable); const adv = o.poDoc.advancePct ?? 0; const pays = o.poPayments ?? [];
+  const a = pays.find(p => /advance/.test(p.note ?? '')); if (a) a.amount = Math.round(net * adv / 100);
+  const b = pays.find(p => /balance/.test(p.note ?? '')); if (b) { const left = net - (a?.amount ?? 0); b.amount = Math.round(i % 3 === 0 ? left : left * 0.6); if (i % 3 === 0) b.note = 'balance · paid in full'; }
+  /* the MRP in Enigma by the multiplier */
+  if (o.enigmaProduct) { const dc = directCostOf(o); if (dc.mrpBy != null) { const was = o.enigmaProduct.mrp; o.enigmaProduct.mrp = dc.mrpBy; o.enigmaProduct.skus.forEach(x => { if (x.price == null || x.price === was) x.price = dc.mrpBy; }); } } });
 /* 19 Nov 2026: marketing's details — done for what has landed, a draft saved on a few in Enigma, the rest still to start */
 orders.forEach((o, i) => { if (!o.enigmaProduct) return; const d = marketingDraftOf(o);
   if (o.status === 'Closed' || o.enigmaProduct.copy) o.marketing = { ...d, savedOn: o.enigmaProduct.addedOn, by: 'Marketing', doneOn: o.enigmaProduct.addedOn };
