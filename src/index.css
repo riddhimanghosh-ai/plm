@@ -1252,3 +1252,21 @@ table.fab-t tfoot td { border-top: 1.5px solid var(--line); background: var(--su
 .drawer .step-thin-next { margin-left: auto; } .drawer .step-thin-next b { color: var(--warn); }
 .drawer .rtw-panel-head.v2:has(.step-thin) { padding-bottom: 12px; }
 .drawer .step-thin { flex-wrap: nowrap; white-space: nowrap; overflow: hidden; } .drawer .step-thin > span { flex: none; } .drawer .step-thin-next { min-width: 0; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto !important; }
+
+/* 26 Nov 2026: less vertical space at the top of every step */
+.drawer .rtw-panel-head.v2 { padding: 0 0 12px; }
+.drawer .step-eyebrow { font-size: 12px; }
+.drawer .step-title { font-size: 20px; margin-top: 0; line-height: 1.2; }
+.drawer .step-next { margin-top: 10px; padding: 8px 14px; gap: 10px; border-left-width: 3px; border-radius: 10px; }
+.drawer .step-next > div { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.drawer .step-next b { display: inline; font-size: 14px; } .drawer .step-next p { margin: 0; font-size: 12.5px; }
+.drawer .step-stats { margin-top: 10px; gap: 10px; }
+.drawer .step-stats .dv2-stat { padding: 8px 14px; border-radius: 10px; gap: 0; }
+.drawer .step-stats .dv2-stat span { font-size: 12px; } .drawer .step-stats .dv2-stat b { font-size: 18px; line-height: 1.3; } .drawer .step-stats .dv2-stat em { font-size: 12px; }
+.drawer .step-blocks { margin-bottom: 12px; } .drawer .step-block { padding: 6px 14px; font-size: 13px; }
+.drawer .dv2 { gap: 12px; } .drawer .dv2-stats:not(.step-stats) .dv2-stat { padding: 10px 16px; } .drawer .dv2-stats:not(.step-stats) .dv2-stat b { font-size: 20px; }
+.drawer .dv2-act { padding: 12px 16px; }
+.drawer .step-titlebar { display: flex; align-items: baseline; gap: 6px 14px; flex-wrap: wrap; }
+.drawer .step-stats .dv2-stat { padding: 6px 12px; }
+.drawer .step-stats .dv2-stat b { font-size: 17px; }
+.drawer .step-stats .dv2-stat em { line-height: 1.35; }

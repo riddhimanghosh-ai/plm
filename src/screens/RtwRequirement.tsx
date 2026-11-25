@@ -130,8 +130,8 @@ export function RtwRequirement({ o, initial, scope }: { o: ProductionOrder; init
         {(() => { const i = journey.findIndex(x => x.key === open); const x = journey[i]; if (!x) return null;
           /* 25 Nov 2026: the approved drawer look: a small step line, a big plain title, then what is next on this step */
           return <div className="rtw-panel-head v2">
-            <div className="step-eyebrow">Step {i + 1} of {journey.length} · {x.who}{!isMine(x.key) && <span className="view-only-pill">View only · not your step</span>}</div>
-            <h2 className="step-title">{x.label}</h2>
+            <div className="step-titlebar"><h2 className="step-title">{x.label}</h2>
+              <div className="step-eyebrow">Step {i + 1} of {journey.length} · {x.who}{!isMine(x.key) && <span className="view-only-pill">View only · not your step</span>}</div></div>
             {!x.on && x.now && x.key !== 'tna' && <div className={`step-next ${x.tone ?? 'warn'}`}><div className="min-w-0"><b>{x.now.charAt(0).toUpperCase() + x.now.slice(1)}</b><p>{x.act ? `${RTW_ACTOR_LABEL[x.act]} acts next on this step.` : 'Next on this step.'}</p></div>{x.act && <span className={`pill role-${roleClass(x.act)}`}>{RTW_ACTOR_LABEL[x.act]}</span>}</div>}
             {x.key !== 'tna' ? <StepStats step={x.key} o={o} /> : <StepThin step={x.key} o={o} next={!x.on && x.now ? { text: x.now.charAt(0).toUpperCase() + x.now.slice(1), who: x.act ? RTW_ACTOR_LABEL[x.act] : null } : null} />}   {/* 26 Nov 2026: on the TNA step, one thin line */}
           </div>; })()}
