@@ -495,8 +495,8 @@ function PoAttachments({ o }: { o: ProductionOrder }) {
   const { db } = useApp(); const [view, setView] = useState<PoInvoice | null>(null); const [poPdf, setPoPdf] = useState(false);
   const invs = supplyInvoicesOf(o); const files = poMailOf(db, o).attachments.filter(a => !a.startsWith('Invoice ') && !a.startsWith('Vendor details')); const vs = poVendorsOf(db, o);
   const n = files.length + invs.length + (vs.length ? 1 : 0);
-  return <div className="mt-3">
-    <div className="cap" style={{ margin: '0 0 6px' }}>Attachments on the PO mail · {n}</div>
+  return <div>
+    <div className="cap" style={{ margin: '0 0 6px' }}>{n} files on the PO mail</div>
     <table className="t compact sum-t att-t"><colgroup><col style={{ width: 44 }} /><col style={{ width: 190 }} /><col /><col style={{ width: 116 }} /></colgroup><thead><tr><th>#</th><th>File</th><th>What it is</th><th className="num"></th></tr></thead>
       <tbody>
         {files.map((f, k) => <tr key={f}><td className="mono" style={faint}>{String(k + 1).padStart(2, '0')}</td><td className="font-medium">{f.replace(/ · .*$/, '')}</td><td style={soft}>{ATT_WHAT[f] ?? ''}</td><td className="num">{f === 'PO' && o.poDoc ? <Button size="sm" onClick={() => setPoPdf(true)}>View PDF</Button> : <span style={faint}>{/size break|bom/i.test(f) ? 'XLSX' : 'PDF'}</span>}</td></tr>)}
@@ -530,7 +530,7 @@ export function PoSection({ o }: { o: ProductionOrder }) {
   const { db, sendPoMail } = useApp();
   const pm = o.poMail; const p = packOf(o); const rp = o.costQuery?.replies.find(r => r.vendorId === o.vendorId);
   if (!o.poNo) return <Section title="PO" collapsible={false}><div className="text-[12.5px] py-1" style={faint}>No PO yet.</div></Section>;
-  return <Section title={`${o.poNo} · ${db.vendors.find(v => v.id === o.vendorId)?.name ?? ''}`} collapsible={false} right={<span className="flex gap-2 items-center"><Pill tone="good">raised {fmtDate(o.poDate)}</Pill><Pill tone={pm?.sentOn ? 'good' : 'warn'}>{pm?.sentOn ? `mailed ${fmtDate(pm.sentOn)}` : 'mail to send'}</Pill>{o.poAckOn && <Pill tone="good">acknowledged {fmtDate(o.poAckOn)}</Pill>}</span>}>
+  return <><Section title={`${o.poNo} · ${db.vendors.find(v => v.id === o.vendorId)?.name ?? ''}`} collapsible={false} right={<span className="flex gap-2 items-center"><Pill tone="good">raised {fmtDate(o.poDate)}</Pill><Pill tone={pm?.sentOn ? 'good' : 'warn'}>{pm?.sentOn ? `mailed ${fmtDate(pm.sentOn)}` : 'mail to send'}</Pill>{o.poAckOn && <Pill tone="good">acknowledged {fmtDate(o.poAckOn)}</Pill>}</span>}>
     {(() => { const fv = db.vendors.find(v => v.id === p.fabric.vendorId)?.name ?? '—'; const t = o.poDoc ? poTotalsOf(o.poDoc) : null;
       return <table className="t compact sum-t kv"><tbody>
         <tr><th>Factory</th><td><VendorLink id={o.vendorId} /></td><td style={soft}>{rp ? `${rp.leadDays} days quoted` : ''}</td></tr>
@@ -543,9 +543,12 @@ export function PoSection({ o }: { o: ProductionOrder }) {
       </tbody></table>; })()}
     <PayStrip o={o} />
     <PoDocView o={o} />
+  </Section>
+  {/* 26 Nov 2026: the files on the PO mail and the mail itself are a block of their own */}
+  <div className="pt-3"><Section title={`Attachments and the PO mail · ${pm?.sentOn ? `sent ${fmtDate(pm.sentOn)}` : 'not sent yet'}`} collapsible={false} right={<Pill tone={pm?.sentOn ? 'good' : 'warn'}>{pm?.sentOn ? 'mailed to the factory' : 'to send'}</Pill>}>
     <PoAttachments o={o} />
-    <div className="pt-2"><MailCard label="PO · with the TNA form" mail={{ ...poMailOf(db, o), ...(pm?.mail ?? {}), to: pm?.to?.length ? pm.to : poMailOf(db, o).to, cc: pm?.cc?.length ? pm.cc : poMailOf(db, o).cc }} sentOn={pm?.sentOn ?? null} onSend={pm && !pm.sentOn ? m => sendPoMail(o.id, { to: m.to, cc: m.cc, subject: m.subject, body: m.body }) : undefined} sendLabel="Send the PO to the factory ✉" /></div>
-  </Section>;
+    <div className="pt-3"><MailCard label="PO · with the TNA form" mail={{ ...poMailOf(db, o), ...(pm?.mail ?? {}), to: pm?.to?.length ? pm.to : poMailOf(db, o).to, cc: pm?.cc?.length ? pm.cc : poMailOf(db, o).cc }} sentOn={pm?.sentOn ?? null} onSend={pm && !pm.sentOn ? m => sendPoMail(o.id, { to: m.to, cc: m.cc, subject: m.subject, body: m.body }) : undefined} sendLabel="Send the PO to the factory ✉" /></div>
+  </Section></div></>;
 }
 
 /* ── 4. the TNA form: planned dates back from the factory, through the merchandiser ── */
