@@ -2316,3 +2316,6 @@ export function useApp(): AppState & { myRole: RoleId } {
 }
 
 export type { RtwOption };
+
+/* dev only: lets a scripted walkthrough (the handover video) switch the signed-in person without a reload */
+if (import.meta.env.DEV) (window as unknown as { __plm?: typeof useAppStore }).__plm = useAppStore;
