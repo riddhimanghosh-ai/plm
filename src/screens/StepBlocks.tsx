@@ -30,16 +30,19 @@ function blocksIn(root: HTMLElement): Block[] {
   return out.map(b => ({ ...b, label: labelOf(b.els), tone: toneOf(b.els) }));
 }
 
-export function StepBlocks({ stepKey, className, children }: { stepKey: string; className?: string; children: React.ReactNode }) {
+export function StepBlocks({ stepKey, className, children, prefer }: { stepKey: string; className?: string; children: React.ReactNode; prefer?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const [tabs, setTabs] = useState<{ label: string; tone: Block['tone'] }[]>([]);
   const [active, setActive] = useState(0); const [forStep, setForStep] = useState(stepKey);
-  if (forStep !== stepKey) { setForStep(stepKey); setActive(0); }
+  const [picked, setPicked] = useState(false);   // the person chose a block on this step; until then the preferred one opens
+  if (forStep !== stepKey) { setForStep(stepKey); setActive(0); setPicked(false); }
   useLayoutEffect(() => {
     const el = ref.current; if (!el) return;
     const apply = () => {
       const bs = blocksIn(el); const on = bs.length > 1;
-      const idx = Math.min(active, Math.max(0, bs.length - 1));
+      const pref = !picked && prefer ? bs.findIndex(b => b.label === prefer) : -1;
+      if (pref >= 0 && pref !== active) { setActive(pref); }
+      const idx = pref >= 0 ? pref : Math.min(active, Math.max(0, bs.length - 1));
       bs.forEach((b, i) => b.els.forEach(e => { e.style.display = !on || i === idx ? '' : 'none'; }));
       const next = on ? bs.map(b => ({ label: b.label, tone: b.tone })) : [];
       setTabs(prev => JSON.stringify(prev) === JSON.stringify(next) ? prev : next);
@@ -51,7 +54,7 @@ export function StepBlocks({ stepKey, className, children }: { stepKey: string; 
   });
   return <div ref={ref} className={className}>
     {tabs.length > 1 && <div className="step-blocks" data-block-tabs="" role="tablist">
-      {tabs.map((t, i) => <button key={i} type="button" role="tab" aria-selected={i === active} className={`step-block${i === active ? ' on' : ''}`} onClick={() => setActive(i)}>
+      {tabs.map((t, i) => <button key={i} type="button" role="tab" aria-selected={i === active} className={`step-block${i === active ? ' on' : ''}`} onClick={() => { setActive(i); setPicked(true); }}>
         {t.tone && <span className={`step-block-dot ${t.tone}`} aria-hidden />}{t.label}</button>)}
     </div>}
     {children}
