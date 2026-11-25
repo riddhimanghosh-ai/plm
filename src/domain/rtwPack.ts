@@ -502,6 +502,8 @@ export function factoryBuyOf(o: ProductionOrder, idx: number): FactoryBuy | null
   return null;
 }
 export function itemLinesOf(o: ProductionOrder) {
+  /* a style past the cloth step (closed, or cloth and trims marked ready) counts its lines in even where older records logged nothing per line */
+  const allIn = o.status === 'Closed' || (!!o.fabricReady && !!o.trimsReady);
   return o.bom.map((l, idx) => {
     const who = whoSuppliesOf(o, idx); const pfs = l.kind === 'fabric' ? (o.poFabrics ?? []) : [];
     const need = pfs.length ? pfs.reduce((a, f) => a + (f.metresNeeded ?? 0), 0) : Math.ceil((l.qtyPerPc ?? 0) * o.orderQty * (l.kind === 'fabric' ? 1.03 : 1));
@@ -514,6 +516,7 @@ export function itemLinesOf(o: ProductionOrder) {
       if (rest) detail = `BSC sends ${rest.x.sendQty} ${l.unit}; the rest ${rest.x.bomQty - rest.x.sendQty} ${l.unit} by ${rest.x.rest === 'bsc' ? 'BSC' : rest.x.rest === 'nominated' ? `the factory from ${rest.x.restVendor ?? "BSC's vendor"}` : 'the factory itself'}`;
       if (m?.receivedOn) { got = m.receivedQty ?? m.requiredQty; on = m.receivedOn; state = got < need ? 'short' : 'received'; label = state === 'short' ? `received short · ${got} of ${need}` : `at the factory`; }
       else if (lastSent) { on = lastSent.t.sentOn; state = 'sent'; label = `sent ${sent} ${l.unit} · ${lastSent.t.no}`; }
+      else if (allIn) { state = 'received'; label = 'at the factory'; }
       else { state = 'with-desai'; label = tl.length ? `on ${tl[0].t.no} · not sent yet` : 'not sent yet'; }
     } else {
       const fb = factoryBuyOf(o, idx);
@@ -522,6 +525,7 @@ export function itemLinesOf(o: ProductionOrder) {
         state = !all ? 'ordered' : got < need ? 'short' : 'received'; label = !all ? `${pIn.length} of ${pfs.length} colours in · ${got} m` : state === 'short' ? `received short · ${got} of ${need}` : 'at the factory'; }
       else if (fb?.receivedOn) { got = fb.receivedQty ?? need; on = fb.receivedOn; state = got < need ? 'short' : 'received'; label = state === 'short' ? `received short · ${got} of ${need}` : 'at the factory'; }
       else if (fb?.orderedOn) { on = fb.expectedOn; const late = !!fb.expectedOn && new Date(fb.expectedOn) < new Date(TODAY); state = late ? 'late' : 'ordered'; label = `ordered${fb.poNo ? ` · ${fb.poNo}` : ''}${fb.expectedOn ? ` · due ${fmtDate(fb.expectedOn)}` : ''}`; }
+      else if (allIn) { state = 'received'; label = 'at the factory'; }
       else { state = 'to-order'; label = ''; }
       if (fb?.note) detail = fb.note;
     }

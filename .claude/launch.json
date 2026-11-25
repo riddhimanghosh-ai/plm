@@ -18,6 +18,15 @@
         "dev:mtm"
       ],
       "port": 5176
+    },
+    {
+      "name": "bsc-plm-rtw",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev:rtw"
+      ],
+      "port": 5177
     }
   ]
 }

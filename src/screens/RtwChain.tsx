@@ -32,7 +32,10 @@ export function MailCard({ mail, sentOn, label, onSend, sendLabel }: { mail: Mai
   const key = mail.subject + mail.body + mail.to.join(); if (key !== seed) { setSeed(key); setD(mail); }
   const cur = sentOn ? mail : d; const canEdit = !sentOn && !!onSend;
   const edited = canEdit && (cur.subject !== mail.subject || cur.body !== mail.body || cur.to.join() !== mail.to.join() || cur.cc.join() !== mail.cc.join());
-  return <div className={`mail-card v2${sentOn ? ' sent' : ''}`}>
+  /* 25 Nov 2026: a sent mail is history — one line, opened on demand; a mail still to send stays open */
+  const [folded, setFolded] = useState(!!sentOn);
+  if (sentOn && folded) return <div className="dv2-fold"><button type="button" className="dv2-fold-h" onClick={() => setFolded(false)}><span aria-hidden>✉</span><b>{label}</b><span className="dv2-fold-line">sent {fmtDate(sentOn)} to {mail.to.length ? mail.to.join(', ') : 'no one'}{mail.attachments.length ? ` · ${mail.attachments.length} file${mail.attachments.length === 1 ? '' : 's'}` : ''}</span><span className="dv2-fold-go">Show ›</span></button></div>;
+  return <div className={`mail-card v2${sentOn ? ' sent' : ''}`}>{sentOn && <button type="button" className="vlink text-[12px] float-right" style={{ margin: '10px 14px 0 0' }} onClick={() => setFolded(true)}>Hide ‹</button>}
     <div className="mail-h"><span className="mail-ic" aria-hidden>✉</span><b>{label}</b><Pill tone={sentOn ? 'good' : 'warn'}>{sentOn ? `sent ${fmtDate(sentOn)}` : 'not sent yet'}</Pill>{edited && <span className="text-[11.5px]" style={faint}>edited · PLM keeps what was sent</span>}
       <span className="ml-auto flex items-center gap-2"><MailPreviewButton button mail={{ ...cur, attachments: mail.attachments }} sentOn={sentOn} label={canEdit ? 'Open and edit the mail' : 'Open the mail'} onSave={canEdit ? m => setD({ to: m.to, cc: m.cc, subject: m.subject, body: m.body, attachments: mail.attachments }) : undefined} />
         {canEdit && <Button size="sm" variant="primary" disabled={!cur.to.length} onClick={() => onSend!({ ...cur, attachments: mail.attachments })}>{sendLabel ?? 'Send ✉'}</Button>}</span></div>
@@ -254,9 +257,7 @@ export function CostQuerySection({ o, prod, merchant, design, onDraftPo, onAskAp
       <Button size="sm" variant="primary" onClick={() => { replyCostQuery(o.id, replyFor, { cost: Number(cost), leadDays: Number(lead), note: note.trim() || null }); setReplyFor(null); setNote(''); }}>Log reply</Button>
     </div>}
 
-    <Fold icon="✉" title="Costing mail" line={`sent ${fmtDate(cq.sentOn)} to ${cq.factoryIds.length} factor${cq.factoryIds.length === 1 ? 'y' : 'ies'} · ${QUERY_FILES.length} files`}>
-      <MailCard label="Counter-sourcing query" mail={{ ...costQueryMail(db, o, cq.factoryIds, cq.deadline, cq.files), ...(cq.mail ?? {}), to: cq.to, cc: cq.cc }} sentOn={cq.sentOn} />
-    </Fold>
+    <MailCard label="Costing mail" mail={{ ...costQueryMail(db, o, cq.factoryIds, cq.deadline, cq.files), ...(cq.mail ?? {}), to: cq.to, cc: cq.cc }} sentOn={cq.sentOn} />
     {!o.poNo && cq.replies.length > 0 && <Fold icon="🧵" title="Cloth" line={FABRIC_BY_LABEL[fabBy]} chip={<span className="pill role-design">Category</span>} action={design ? 'Change' : 'Show'}>
       <div style={{ maxWidth: 420 }}><Field label="Who gets the cloth, decided before the PO" hint={fabBy === 'bsc' ? 'sourcing ships cloth and trims; BSC invoices the factory for them' : fabBy === 'bsc-vendor' ? `vendor details go on the PO: ${db.vendors.find(v => v.id === packOf(o).fabric.vendorId)?.name ?? '—'}; the factory raises its own fabric PO` : 'the factory uses its own cloth and gives its PO and receipt details'}>{design ? <Select value={fabBy} onChange={v => setFabBy(v as FabricBy)} options={(Object.keys(FABRIC_BY_LABEL) as FabricBy[]).map(k => ({ value: k, label: FABRIC_BY_LABEL[k] }))} /> : <div className="text-[13px] py-1">{FABRIC_BY_LABEL[fabBy]}</div>}</Field></div>
     </Fold>}
