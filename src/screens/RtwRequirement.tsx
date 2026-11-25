@@ -126,7 +126,12 @@ export function RtwRequirement({ o, initial, scope }: { o: ProductionOrder; init
 
       <div className="rtw-panel" id={`rtw-step-${o.id}`}>
         {(() => { const i = journey.findIndex(x => x.key === open); const x = journey[i]; if (!x) return null;
-          return <div className="rtw-panel-head"><div className="flex items-center justify-between gap-3 flex-wrap"><div className="flex items-baseline gap-2 flex-wrap"><h2 style={{ margin: 0, fontSize: 15 }}>{x.label}</h2><span className="cap" style={{ margin: 0 }}>Step {i + 1} of {journey.length} · {x.who}</span>{!isMine(x.key) && <span className="view-only-pill">View only · not your step</span>}</div></div></div>; })()}
+          /* 25 Nov 2026: the approved drawer look: a small step line, a big plain title, then what is next on this step */
+          return <div className="rtw-panel-head v2">
+            <div className="step-eyebrow">Step {i + 1} of {journey.length} · {x.who}{!isMine(x.key) && <span className="view-only-pill">View only · not your step</span>}</div>
+            <h2 className="step-title">{x.label}</h2>
+            {!x.on && x.now && <div className={`step-next ${x.tone ?? 'warn'}`}><div className="min-w-0"><b>{x.now.charAt(0).toUpperCase() + x.now.slice(1)}</b><p>{x.act ? `${RTW_ACTOR_LABEL[x.act]} acts next on this step.` : 'Next on this step.'}</p></div>{x.act && <span className={`pill role-${roleClass(x.act)}`}>{RTW_ACTOR_LABEL[x.act]}</span>}</div>}
+          </div>; })()}
         <div className={view === 'blocks' ? 'rtw-blocks' : undefined}>
     {at('pack') && scoped !== 'sourcing' && <div className="rtw-full pb-3"><Section title="The ask" collapsible={false} right={<span className="pill role-design">Category</span>}>
       {editable ? <div className="grid gap-2.5 py-1" style={{ gridTemplateColumns: 'repeat(3,1fr)' }}>

@@ -197,61 +197,88 @@ export function CostQuerySection({ o, prod, merchant, design, onDraftPo, onAskAp
   </Section>;
   const late = daysAgo(cq.deadline) > 0;
   const revs = o.targetRevisions ?? [];
-  return <Section title="Factory counter sourcing" collapsible={false} right={<Pill tone={tr.open ? 'risk' : cq.replies.length >= cq.factoryIds.length ? 'good' : late ? 'risk' : 'warn'}>{cq.replies.length} of {cq.factoryIds.length} replied · due {fmtDate(cq.deadline)}{late && cq.replies.length < cq.factoryIds.length ? ` · ${daysAgo(cq.deadline)}d past` : ''}</Pill>}>
-    <div className="flex gap-4 flex-wrap text-[12.5px] pb-2"><span><span style={faint}>Target in-house </span><b>{fmtDate(o.targetInhouse)}</b><span style={faint}> · ours only, not sent to the factories</span></span><span><span style={faint}>Target cost </span><b>{fmtMoney(o.targetCost)}</b>/pc</span>{revs.length > 0 && <span style={faint}>revised {revs.length}× · log below</span>}</div>
-    <MailCard label="Counter-sourcing query" mail={{ ...costQueryMail(db, o, cq.factoryIds, cq.deadline, cq.files), ...(cq.mail ?? {}), to: cq.to, cc: cq.cc }} sentOn={cq.sentOn} />
-    <div className="pt-2" style={{ overflowX: 'auto' }}><table className="t compact">
-      <thead><tr><th>Factory</th><th>Asked</th><th>Reply</th><th className="num">₹ / pc</th><th>Cloth per pc · wastage</th><th>Lead · in-house</th><th></th></tr></thead>
-      <tbody>{cq.factoryIds.map(id => { const r = cq.replies.find(x => x.vendorId === id); const v = db.vendors.find(x => x.id === id); const chosen = o.vendorId === id && !!o.poNo; const fl = r ? replyFlagsOf(o, r) : null;
-        return <tr key={id} style={{ background: chosen ? 'color-mix(in srgb, var(--good) 7%, transparent)' : fl?.flagged && !o.poNo ? 'color-mix(in srgb, var(--risk) 5%, transparent)' : undefined }}>
-          <td><div className="font-medium"><VendorLink id={id} /></div><div className="text-[11px]" style={faint}>{v?.location} · {v?.region} · {vendorMail(v)}</div><div className="text-[11px]" style={soft}>sent: {(cq.files?.[id] ?? [...QUERY_FILES]).length === QUERY_FILES.length ? 'every file' : (cq.files?.[id] ?? []).join(', ') || 'no files'}</div></td>
-          <td className="text-[12px]" style={soft}>{fmtDate(cq.sentOn)}</td>
-          <td>{r ? <Pill tone="good">filled the form {fmtDate(r.repliedOn)}</Pill> : <Pill tone={late ? 'risk' : 'warn'}>{late ? `form not filled · ${daysAgo(cq.deadline)}d past` : 'form not filled yet'}</Pill>}{r?.note && <div className="text-[11px]" style={soft}>{r.note}</div>}</td>
-          <td className="num" style={{ color: fl && fl.costOver > 0 ? 'var(--risk)' : undefined, fontWeight: fl && fl.costOver > 0 ? 600 : undefined }}>{r ? fmtMoney(r.cost) : '—'}{r?.breakdown && r.breakdown.length > 0 && <div className="text-[10.5px]" style={{ ...faint, fontWeight: 400, whiteSpace: 'normal', minWidth: 190, maxWidth: 240, marginLeft: 'auto' }}>{r.breakdown.map(b => `${b.head.split(' · ')[0].split(' ')[0].replace(/[,/]$/, '').toLowerCase()} ${fmtMoney(b.amount)}`).join(' · ')}</div>}{fl && fl.costOver > 0 && <div className="text-[10.5px]" style={{ color: 'var(--risk)', fontWeight: 400 }}>+{fmtMoney(fl.costOver)} over target</div>}</td>
-          <td className="text-[12px]">{r?.consumptionPerPc != null || r?.wastagePct != null ? <><b>{r.consumptionPerPc != null ? `${r.consumptionPerPc} m` : '—'}</b>{r.wastagePct != null ? ` · ${r.wastagePct}% wastage` : ''}{r.consumptionPerPc != null && <div className="text-[10.5px]" style={faint}>{Math.ceil(r.consumptionPerPc * (1 + (r.wastagePct ?? 0) / 100) * o.orderQty).toLocaleString('en-IN')} m for {o.orderQty} pcs</div>}</> : <span style={faint}>{r ? 'not given' : '—'}</span>}</td>
-          <td className="text-[12px]" style={{ color: fl && fl.lateDays > 0 ? 'var(--risk)' : undefined, fontWeight: fl && fl.lateDays > 0 ? 600 : undefined }}>{r ? `${r.leadDays} d · ${fmtDate(fl!.inhouseOn)}` : '—'}{fl && fl.lateDays > 0 && <div className="text-[10.5px]" style={{ color: 'var(--risk)', fontWeight: 400 }}>{fl.lateDays}d past the target date</div>}</td>
-          <td style={{ whiteSpace: 'nowrap' }}>{chosen ? <Pill tone="good">PO {o.poNo}</Pill>
-            : o.poNo ? null
-            : r ? (() => { const ap = approvalOf(o);
-              if (!o.enigmaProduct) return <button type="button" className="vlink text-[11.5px]" title="the PO cannot be drafted before the SKUs are in Enigma" onClick={() => onGo?.('launch')}>add the SKUs to Enigma first →</button>;
-              if (ap.state === 'none') return design ? <Button size="sm" variant="primary" onClick={() => onAskApproval?.(id, fabBy)}>Draft the PO on this</Button> : <span className="text-[11.5px]" style={faint}>category drafts the PO</span>;
-              if (ap.a!.vendorId !== id) return ap.state === 'rejected' && design ? <button type="button" className="vlink text-[11.5px]" onClick={() => onAskApproval?.(id, fabBy)}>draft the PO on this instead</button> : null;
-              return <button type="button" onClick={() => onGo?.('approval')}><Pill tone={ap.state === 'rejected' || ap.late ? 'risk' : ap.state === 'approved' ? 'good' : 'warn'}>{ap.line}</Pill></button>; })()
-            : <button type="button" className="vlink text-[11.5px]" onClick={() => setQuoteFor(id)}>open {nameOf(id)}'s quote form ↗</button>}</td>
-        </tr>; })}</tbody>
-    </table></div>
+  /* 25 Nov 2026, the approved drawer look: what to act on first, three big numbers, the replies as clean rows,
+     and the mail, the cloth decision and what BSC sends folded to one line each */
+  const reps = cq.replies.map(r => ({ r, fl: replyFlagsOf(o, r) }));
+  const best = [...reps].sort((a, b) => a.r.cost - b.r.cost)[0] ?? null;
+  const soonest = [...reps].sort((a, b) => a.fl.inhouseOn.localeCompare(b.fl.inhouseOn))[0] ?? null;
+  const tgtFor = (k: 'cost' | 'date') => k === 'cost' ? `our target ${fmtMoney(o.targetCost)}` : `our target ${fmtDate(o.targetInhouse)}`;
+  return <div className="dv2">
+    {tr.open && <div className="dv2-act risk">
+      <div className="min-w-0" style={{ flex: '1 1 300px' }}><b>Every reply is over the target</b>
+        <p>{tr.flagged.map(r => { const fl = replyFlagsOf(o, r); return `${nameOf(r.vendorId)}: ${[fl.costOver > 0 ? `₹${fl.costOver} over` : null, fl.lateDays > 0 ? `${fl.lateDays} d late` : null].filter(Boolean).join(', ')}`; }).join(' · ')}. Category revises the target cost or in-house date, or Nitin asks more factories.</p></div>
+      {design ? <div className="flex gap-2 items-end flex-wrap" style={{ flex: '1 1 420px' }}>
+        <Field label="Revise"><Select value={revField} onChange={v => { setRevField(v as 'targetInhouse' | 'targetCost'); setRevTo(''); }} options={[{ value: 'targetInhouse', label: `Target in-house · now ${fmtDate(o.targetInhouse)}` }, { value: 'targetCost', label: `Target cost · now ${fmtMoney(o.targetCost)}` }]} /></Field>
+        <Field label={revField === 'targetInhouse' ? 'New date' : 'New ₹ / pc'}>{revField === 'targetInhouse' ? <Input type="date" value={revTo} onChange={e => setRevTo(e.target.value)} /> : <Input type="number" value={revTo} onChange={e => setRevTo(e.target.value)} style={{ width: 110 }} />}</Field>
+        <div style={{ flex: '1 1 160px' }}><Field label="Why"><Input value={revWhy} onChange={e => setRevWhy(e.target.value)} placeholder="what changed" /></Field></div>
+        <Button variant="primary" disabled={!revTo || !revWhy.trim()} onClick={() => { reviseTarget(o.id, revField, revField === 'targetInhouse' ? fromDateInput(revTo)! : Number(revTo), revWhy.trim()); setRevTo(''); setRevWhy(''); }}>Revise the target</Button>
+      </div> : <ActsBy role="design" does="revises the target cost or in-house date" />}
+    </div>}
+
+    <div className="dv2-stats">
+      <div className="dv2-stat"><span>Best quote</span><b>{best ? `${fmtMoney(best.r.cost)} / pc` : '—'}</b>
+        <em className={best && best.fl.costOver > 0 ? 'bad' : best ? 'ok' : ''}>{best ? (best.fl.costOver > 0 ? `${fmtMoney(best.fl.costOver)} over the ${fmtMoney(o.targetCost)} target` : `within the ${fmtMoney(o.targetCost)} target`) : tgtFor('cost')}</em></div>
+      <div className="dv2-stat"><span>Earliest in-house</span><b>{soonest ? fmtDate(soonest.fl.inhouseOn) : '—'}</b>
+        <em className={soonest && soonest.fl.lateDays > 0 ? 'bad' : soonest ? 'ok' : ''}>{soonest ? (soonest.fl.lateDays > 0 ? `${soonest.fl.lateDays} days after our target` : `on or before our ${fmtDate(o.targetInhouse)} target`) : tgtFor('date')}</em></div>
+      <div className="dv2-stat"><span>Replies</span><b>{cq.replies.length} of {cq.factoryIds.length}</b>
+        <em className={late && cq.replies.length < cq.factoryIds.length ? 'bad' : ''}>asked {fmtDate(cq.sentOn)} · due {fmtDate(cq.deadline)}{late && cq.replies.length < cq.factoryIds.length ? ` · ${daysAgo(cq.deadline)} d past` : ''}</em></div>
+    </div>
+
+    <div className="dv2-card">
+      <div className="dv2-card-h"><h3>Factory replies</h3><span>our target {fmtMoney(o.targetCost)} · {fmtDate(o.targetInhouse)} is not shared with factories{revs.length ? ` · revised ${revs.length}×` : ''}</span></div>
+      {cq.factoryIds.map(id => { const r = cq.replies.find(x => x.vendorId === id); const v = db.vendors.find(x => x.id === id); const chosen = o.vendorId === id && !!o.poNo; const fl = r ? replyFlagsOf(o, r) : null;
+        const action = chosen ? <Pill tone="good">PO {o.poNo}</Pill>
+          : o.poNo ? null
+          : r ? (() => { const ap = approvalOf(o);
+            if (!o.enigmaProduct) return <button type="button" className="vlink text-[12.5px]" title="the PO cannot be drafted before the SKUs are in Enigma" onClick={() => onGo?.('launch')}>add the SKUs to Enigma first →</button>;
+            if (ap.state === 'none') return design ? <Button size="sm" variant="primary" onClick={() => onAskApproval?.(id, fabBy)}>Draft the PO on this</Button> : <span className="text-[12px]" style={faint}>category drafts the PO</span>;
+            if (ap.a!.vendorId !== id) return ap.state === 'rejected' && design ? <button type="button" className="vlink text-[12.5px]" onClick={() => onAskApproval?.(id, fabBy)}>draft the PO on this instead</button> : null;
+            return <button type="button" onClick={() => onGo?.('approval')}><Pill tone={ap.state === 'rejected' || ap.late ? 'risk' : ap.state === 'approved' ? 'good' : 'warn'}>{ap.line}</Pill></button>; })()
+          : <button type="button" className="vlink text-[12.5px]" onClick={() => setQuoteFor(id)}>open the quote form ↗</button>;
+        return <div key={id} className={`dv2-row${chosen ? ' chosen' : ''}`}>
+          <div><div className="dv2-strong"><VendorLink id={id} /></div><div className="dv2-faint">{v?.location}{r ? ` · replied ${fmtDate(r.repliedOn)}` : ''}{r?.note ? ` · ${r.note}` : ''}</div></div>
+          {r ? <>
+            <div title={r.breakdown?.map(b => `${b.head}: ${fmtMoney(b.amount)}`).join('\n')}><div className="dv2-big">{fmtMoney(r.cost)}</div><div className={fl!.costOver > 0 ? 'dv2-bad' : 'dv2-ok'}>{fl!.costOver > 0 ? `+${fmtMoney(fl!.costOver)} over` : 'within target'}</div></div>
+            <div><div>{fmtDate(fl!.inhouseOn)}</div><div className={fl!.lateDays > 0 ? 'dv2-bad' : 'dv2-faint'}>{r.leadDays} days{fl!.lateDays > 0 ? ` · ${fl!.lateDays} d late` : ''}</div></div>
+            <div><div>{r.consumptionPerPc != null ? `${r.consumptionPerPc} m / pc` : '—'}</div><div className="dv2-faint">{r.wastagePct != null ? `${r.wastagePct}% wastage` : 'no consumption given'}</div></div>
+          </> : <div style={{ gridColumn: 'span 3' }}><Pill tone={late ? 'risk' : 'warn'}>{late ? `form not filled · ${daysAgo(cq.deadline)} d past` : 'form not filled yet'}</Pill></div>}
+          <div className="dv2-right">{action}</div>
+        </div>; })}
+    </div>
     {quoteFor && <QuoteFormModal o={o} vendorId={quoteFor} onClose={() => setQuoteFor(null)} />}
-    {replyFor && !o.poNo && <div className="pt-2 flex gap-2 items-end flex-wrap" style={{ borderTop: '1px solid var(--line-soft)' }}>
-      <span className="text-[12px] w-full pt-2" style={soft}>{nameOf(replyFor)}'s web form, as the factory fills it (in the build it arrives by itself):</span>
+    {replyFor && !o.poNo && <div className="dv2-card p-4 flex gap-2 items-end flex-wrap">
+      <span className="text-[12.5px] w-full" style={soft}>{nameOf(replyFor)}'s web form, as the factory fills it (in the build it arrives by itself):</span>
       <Field label="₹ / pc"><Input type="number" value={cost} onChange={e => setCost(e.target.value)} style={{ width: 100 }} /></Field>
       <Field label="Lead (days)"><Input type="number" value={lead} onChange={e => setLead(e.target.value)} style={{ width: 90 }} /></Field>
       <div style={{ flex: '1 1 180px' }}><Field label="Note"><Input value={note} onChange={e => setNote(e.target.value)} /></Field></div>
       <Button size="sm" variant="primary" onClick={() => { replyCostQuery(o.id, replyFor, { cost: Number(cost), leadDays: Number(lead), note: note.trim() || null }); setReplyFor(null); setNote(''); }}>Log reply</Button>
     </div>}
-    {!o.poNo && cq.replies.length > 0 && <div className="pt-3 mt-2 flex gap-3 items-end flex-wrap" style={{ borderTop: '1px solid var(--line-soft)' }}>
-      <div style={{ flex: '0 1 320px' }}><Field label="The cloth · decided before the PO" hint={fabBy === 'bsc' ? 'sourcing ships cloth and trims; BSC invoices the factory for them' : fabBy === 'bsc-vendor' ? `vendor details go on the PO: ${db.vendors.find(v => v.id === packOf(o).fabric.vendorId)?.name ?? '—'}; the factory raises its own fabric PO` : 'the factory uses its own cloth and gives its PO and receipt details'}>{design ? <Select value={fabBy} onChange={v => setFabBy(v as FabricBy)} options={(Object.keys(FABRIC_BY_LABEL) as FabricBy[]).map(k => ({ value: k, label: FABRIC_BY_LABEL[k] }))} /> : <div className="text-[12.5px] py-1">{FABRIC_BY_LABEL[fabBy]}</div>}</Field></div>
-      <span className="pill role-design">Category</span>
-    </div>}
-    {!o.poNo && cq.replies.length > 0 && <SupplyInvoiceBar o={o} editable={design} clothBy={fabBy} className="mt-3" />}
-    {!o.poNo && cq.replies.length > 0 && <div className="pt-2 text-[12.5px]" style={faint}>The PO delivers to <b>{o.deliverTo ?? deliveryLocationOf(needsHemmingOf(o))}</b> — {o.semiStitched ? 'a semi-stitched product, hemming in-house at Vasai' : 'nothing to hem, so the 3PL warehouse'} (set on the requirement).</div>}
-    {!o.poNo && cq.replies.length === 0 && <div className="text-[12.5px] pt-2" style={faint}>No factory has filled the form yet. Replies land here by themselves from the factory's web form.</div>}
-    {/* every reply over target: category revises the target in-house date or the target cost; what it was stays on the record */}
-    {tr.open && <div className="mt-3 p-3 rounded-[8px]" style={{ background: 'color-mix(in srgb, var(--risk) 6%, #fff)', border: '1px solid var(--risk)' }}>
-      <div className="font-medium text-[13px]" style={{ color: 'var(--risk)' }}>Every reply is over target</div>
-      <div className="text-[12.5px] pt-0.5" style={soft}>{tr.flagged.map(r => { const fl = replyFlagsOf(o, r); return `${db.vendors.find(v => v.id === r.vendorId)?.name ?? r.vendorId}: ${fl.costOver > 0 ? `₹${fl.costOver} over` : ''}${fl.costOver > 0 && fl.lateDays > 0 ? ', ' : ''}${fl.lateDays > 0 ? `${fl.lateDays}d late` : ''}`; }).join(' · ')}. Category revises the target in-house date or the target cost, or Nitin asks more factories.</div>
-      {design ? <div className="flex gap-2 items-end flex-wrap pt-2">
-        <Field label="Revise"><Select value={revField} onChange={v => { setRevField(v as 'targetInhouse' | 'targetCost'); setRevTo(''); }} options={[{ value: 'targetInhouse', label: `Target in-house · now ${fmtDate(o.targetInhouse)}` }, { value: 'targetCost', label: `Target cost · now ${fmtMoney(o.targetCost)}` }]} /></Field>
-        <Field label={revField === 'targetInhouse' ? 'New date' : 'New ₹ / pc'}>{revField === 'targetInhouse' ? <Input type="date" value={revTo} onChange={e => setRevTo(e.target.value)} /> : <Input type="number" value={revTo} onChange={e => setRevTo(e.target.value)} style={{ width: 110 }} />}</Field>
-        <div style={{ flex: '1 1 200px' }}><Field label="Why"><Input value={revWhy} onChange={e => setRevWhy(e.target.value)} placeholder="what changed" /></Field></div>
-        <Button size="sm" variant="primary" disabled={!revTo || !revWhy.trim()} onClick={() => { reviseTarget(o.id, revField, revField === 'targetInhouse' ? fromDateInput(revTo)! : Number(revTo), revWhy.trim()); setRevTo(''); setRevWhy(''); }}>Revise</Button>
-      </div> : <div className="pt-2"><ActsBy role="design" does="revises the target in-house date or the target cost" /></div>}
-    </div>}
-    {revs.length > 0 && <div className="pt-3">
-      <div className="cap">Target revisions · for the log</div>
+
+    <Fold icon="✉" title="Costing mail" line={`sent ${fmtDate(cq.sentOn)} to ${cq.factoryIds.length} factor${cq.factoryIds.length === 1 ? 'y' : 'ies'} · ${QUERY_FILES.length} files`}>
+      <MailCard label="Counter-sourcing query" mail={{ ...costQueryMail(db, o, cq.factoryIds, cq.deadline, cq.files), ...(cq.mail ?? {}), to: cq.to, cc: cq.cc }} sentOn={cq.sentOn} />
+    </Fold>
+    {!o.poNo && cq.replies.length > 0 && <Fold icon="🧵" title="Cloth" line={FABRIC_BY_LABEL[fabBy]} chip={<span className="pill role-design">Category</span>} action={design ? 'Change' : 'Show'}>
+      <div style={{ maxWidth: 420 }}><Field label="Who gets the cloth, decided before the PO" hint={fabBy === 'bsc' ? 'sourcing ships cloth and trims; BSC invoices the factory for them' : fabBy === 'bsc-vendor' ? `vendor details go on the PO: ${db.vendors.find(v => v.id === packOf(o).fabric.vendorId)?.name ?? '—'}; the factory raises its own fabric PO` : 'the factory uses its own cloth and gives its PO and receipt details'}>{design ? <Select value={fabBy} onChange={v => setFabBy(v as FabricBy)} options={(Object.keys(FABRIC_BY_LABEL) as FabricBy[]).map(k => ({ value: k, label: FABRIC_BY_LABEL[k] }))} /> : <div className="text-[13px] py-1">{FABRIC_BY_LABEL[fabBy]}</div>}</Field></div>
+    </Fold>}
+    {!o.poNo && cq.replies.length > 0 && <Fold icon="📦" title="What BSC sends" line={`${supplyLinesOf(o).length ? `${supplyLinesOf(o).length} BOM line${supplyLinesOf(o).length === 1 ? '' : 's'} · Desai confirms on the PO draft` : 'nothing on this style'} · delivers to ${o.deliverTo ?? deliveryLocationOf(needsHemmingOf(o))}`}>
+      <SupplyInvoiceBar o={o} editable={design} clothBy={fabBy} />
+      <div className="pt-2 text-[12.5px]" style={faint}>The PO delivers to <b>{o.deliverTo ?? deliveryLocationOf(needsHemmingOf(o))}</b>: {o.semiStitched ? 'a semi-stitched product, hemming in-house at Vasai' : 'nothing to hem, so the 3PL warehouse'} (set on the requirement).</div>
+    </Fold>}
+    {revs.length > 0 && <Fold icon="↻" title="Target revisions" line={`${revs.length} change${revs.length === 1 ? '' : 's'} · last ${fmtDate(revs[revs.length - 1].on)}`}>
       <table className="t compact"><thead><tr><th>What</th><th>Was</th><th>Now</th><th>Why</th><th>Who · when</th></tr></thead>
-        <tbody>{revs.map((rv, i) => <tr key={i}><td>{rv.field === 'targetInhouse' ? 'Target in-house' : 'Target cost'}</td><td className="mono text-[12px]" style={{ textDecoration: 'line-through', ...faint }}>{rv.field === 'targetInhouse' ? fmtDate(String(rv.from)) : fmtMoney(Number(rv.from))}</td><td className="mono text-[12px] font-semibold">{rv.field === 'targetInhouse' ? fmtDate(String(rv.to)) : fmtMoney(Number(rv.to))}</td><td className="text-[12px]">{rv.why}</td><td className="text-[11.5px]" style={soft}>{rv.by} · {fmtDate(rv.on)}</td></tr>)}</tbody></table>
-    </div>}
-  </Section>;
+        <tbody>{revs.map((rv, i) => <tr key={i}><td>{rv.field === 'targetInhouse' ? 'Target in-house' : 'Target cost'}</td><td style={{ textDecoration: 'line-through', ...faint }}>{rv.field === 'targetInhouse' ? fmtDate(String(rv.from)) : fmtMoney(Number(rv.from))}</td><td className="font-semibold">{rv.field === 'targetInhouse' ? fmtDate(String(rv.to)) : fmtMoney(Number(rv.to))}</td><td>{rv.why}</td><td style={soft}>{rv.by} · {fmtDate(rv.on)}</td></tr>)}</tbody></table>
+    </Fold>}
+    {!o.poNo && cq.replies.length === 0 && <div className="text-[13px] px-1" style={faint}>No factory has filled the form yet. Replies land here by themselves from the factory's web form.</div>}
+  </div>;
+}
+
+/* a block folded to one line: what it is and the gist; "Show" opens the detail in place */
+export function Fold({ icon, title, line, chip, action = 'Show', children, open: start = false }: { icon?: string; title: string; line?: React.ReactNode; chip?: React.ReactNode; action?: string; children: React.ReactNode; open?: boolean }) {
+  const [open, setOpen] = useState(start);
+  return <div className={`dv2-fold${open ? ' open' : ''}`}>
+    <button type="button" className="dv2-fold-h" onClick={() => setOpen(!open)} aria-expanded={open}>{icon && <span aria-hidden>{icon}</span>}<b>{title}</b>{line && <span className="dv2-fold-line">{line}</span>}{chip}<span className="dv2-fold-go">{open ? 'Hide ‹' : `${action} ›`}</span></button>
+    {open && <div className="dv2-fold-b">{children}</div>}
+  </div>;
 }
 
 /* ── 3b. every invoice on the PO, both ways: the factory's to BSC, and BSC's to the factory for material BSC supplied

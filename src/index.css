@@ -1188,3 +1188,48 @@ table.fab-t tfoot td { border-top: 1.5px solid var(--line); background: var(--su
 .theme-dots { display: flex; flex-wrap: wrap; gap: 6px; }
 .theme-dots button { width: 20px; height: 20px; border-radius: 50%; border: 2px solid rgb(255 255 255/.25); padding: 0; cursor: pointer; }
 .theme-dots button.on { border-color: var(--sidebar-ink); box-shadow: 0 0 0 2px var(--sidebar); outline: 2px solid var(--sidebar-ink); outline-offset: 1px; }
+/* the approved step blocks: action card, big numbers, clean rows, one-line folds */
+.dv2 { display: flex; flex-direction: column; gap: 16px; }
+.dv2-act { display: flex; gap: 16px 24px; align-items: flex-end; flex-wrap: wrap; background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--warn); border-radius: 12px; padding: 16px 20px; }
+.dv2-act.risk { border-left-color: var(--risk); }
+.dv2-act b { font-size: 15.5px; } .dv2-act p { margin: 4px 0 0; color: var(--ink-soft); font-size: 13.5px; }
+.dv2-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
+.dv2-stat { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px; display: flex; flex-direction: column; gap: 2px; }
+.dv2-stat span { font-size: 13px; color: var(--ink-faint); }
+.dv2-stat b { font-size: 24px; font-weight: 650; letter-spacing: -.01em; line-height: 1.25; }
+.dv2-stat em { font-style: normal; font-size: 13px; color: var(--ink-faint); } .dv2-stat em.bad { color: var(--risk); } .dv2-stat em.ok { color: var(--good); }
+.dv2-card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.dv2-card-h { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; padding: 14px 20px; border-bottom: 1px solid var(--line-soft); }
+.dv2-card-h h3 { font-size: 15px; } .dv2-card-h span { font-size: 13px; color: var(--ink-faint); }
+.dv2-row { display: grid; grid-template-columns: minmax(180px, 1.5fr) 1fr 1fr 1fr minmax(150px, auto); gap: 16px; align-items: center; padding: 14px 20px; border-bottom: 1px solid var(--line-soft); font-size: 13.5px; }
+.dv2-row:last-child { border-bottom: 0; } .dv2-row.chosen { background: color-mix(in srgb, var(--good) 6%, transparent); }
+.dv2-strong { font-weight: 600; font-size: 14px; } .dv2-faint { font-size: 12.5px; color: var(--ink-faint); }
+.dv2-big { font-size: 17px; font-weight: 650; } .dv2-bad { font-size: 12.5px; color: var(--risk); } .dv2-ok { font-size: 12.5px; color: var(--good); }
+.dv2-right { text-align: right; }
+.dv2-fold { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+.dv2-fold-h { width: 100%; display: flex; align-items: center; gap: 12px; padding: 14px 20px; text-align: left; font-size: 14px; color: var(--ink-soft); background: none; border: 0; cursor: pointer; }
+.dv2-fold-h b { color: var(--ink); font-weight: 600; } .dv2-fold-line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dv2-fold-go { margin-left: auto; color: var(--ink-faint); font-size: 13px; white-space: nowrap; } .dv2-fold-h:hover .dv2-fold-go { color: var(--accent); }
+.dv2-fold-b { padding: 4px 20px 18px; border-top: 1px solid var(--line-soft); padding-top: 14px; }
+@media (max-width: 900px) { .dv2-row { grid-template-columns: 1fr 1fr; } .dv2-right { text-align: left; } }
+
+/* ── 25 Nov 2026: the approved drawer look — roomy white cards on the theme's page, plain sentence-case labels ── */
+.drawer { background: var(--ground); }
+.drawer .rtw-panel-head.v2 { padding: 4px 0 18px; }
+.drawer .step-eyebrow { font-size: 13px; color: var(--ink-faint); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.drawer .step-title { font-family: var(--body); text-transform: none; font-size: 24px; font-weight: 650; letter-spacing: -.015em; margin: 2px 0 0; color: var(--ink); }
+.drawer .step-next { margin-top: 16px; display: flex; align-items: center; gap: 16px; background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--warn); border-radius: 12px; padding: 16px 20px; }
+.drawer .step-next.risk { border-left-color: var(--risk); }
+.drawer .step-next b { font-size: 15.5px; display: block; } .drawer .step-next p { margin: 3px 0 0; color: var(--ink-soft); font-size: 13.5px; }
+.drawer .step-next .pill { margin-left: auto; flex: none; }
+.drawer .rtw-panel:has(.dv2-act) .step-next { display: none; }   /* the step's own action card says it, with its buttons */
+.drawer .card { border-radius: 12px; border-color: var(--line); box-shadow: 0 1px 2px rgb(20 20 40/.04); }
+.drawer .rtw-full + .rtw-full, .drawer .rtw-full > .pt-3 { padding-top: 16px; }
+.drawer .sec-head { background: var(--surface); padding-top: 14px !important; padding-bottom: 14px !important; border-bottom: 1px solid var(--line-soft); }
+.drawer .sec-head h3 { font-size: 15px; font-weight: 600; }
+.drawer .sec-body { font-size: 13.5px; line-height: 1.55; }
+.drawer .card .cap { text-transform: none; letter-spacing: 0; font-size: 12.5px; font-weight: 600; color: var(--ink-soft); margin: 18px 0 6px; }
+.drawer table.t th { text-transform: none; letter-spacing: 0; font-size: 12.5px; font-weight: 600; color: var(--ink-faint); background: var(--surface-2); padding: 10px 12px; }
+.drawer table.t td { padding-top: 11px; padding-bottom: 11px; }
+.drawer table.t td.num, .drawer table.t th.num { font-family: var(--body); }
+.drawer .field label, .drawer .field > .cap { text-transform: none; letter-spacing: 0; font-size: 12.5px; }
