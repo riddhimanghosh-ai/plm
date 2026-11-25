@@ -67,3 +67,10 @@ export function StepStats({ step, o }: { step: string; o: ProductionOrder }) {
   const st = statsFor(step, o); if (!st.length) return null;
   return <div className="dv2-stats step-stats">{st.map(s => <div key={s.k} className="dv2-stat"><span>{s.k}</span><b title={s.v}>{s.v}</b>{s.n ? <em className={s.tone ?? ''}>{s.n}</em> : null}</div>)}</div>;
 }
+
+/* 26 Nov 2026: on the TNA step the numbers sit on one thin line, so the TNA starts near the top */
+export function StepThin({ step, o, next }: { step: string; o: ProductionOrder; next?: { text: string; who: string | null } | null }) {
+  const st = statsFor(step, o); if (!st.length && !next) return null;
+  return <div className="step-thin">{st.map(s => <span key={s.k}><i>{s.k}</i> <b>{s.v}</b>{s.n && s.tone ? <em className={s.tone}> · {s.n.split(' · ')[0]}</em> : null}</span>)}
+    {next && <span className="step-thin-next"><i>Next</i> <b>{next.text}</b>{next.who ? <em> · {next.who}</em> : null}</span>}</div>;
+}

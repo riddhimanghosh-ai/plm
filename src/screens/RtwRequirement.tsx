@@ -17,7 +17,7 @@ import { MilestoneGrid } from './Tracker';
 import { MaterialsPanel } from './FactoryRtw';
 import { RecordTail } from './RecordTail';
 import { ItemLinesSection } from './ItemLines';
-import { StepStats } from './StepStats';
+import { StepStats, StepThin } from './StepStats';
 import { StepBlocks } from './StepBlocks';
 import { PackSection, CostQuerySection, PoSection, PoCostsSection, PoInvoicesSection, TnaPlanSection, QcChecksSection, InvoiceSection, ReceivedSection, WarehouseCount, CogsSection, RemarksLog, remarksCountOf, PoFabricsSection, EnigmaSection } from './RtwChain';
 import { SOURCE_LABEL } from '../domain/rtwJourney';
@@ -133,7 +133,7 @@ export function RtwRequirement({ o, initial, scope }: { o: ProductionOrder; init
             <div className="step-eyebrow">Step {i + 1} of {journey.length} · {x.who}{!isMine(x.key) && <span className="view-only-pill">View only · not your step</span>}</div>
             <h2 className="step-title">{x.label}</h2>
             {!x.on && x.now && x.key !== 'tna' && <div className={`step-next ${x.tone ?? 'warn'}`}><div className="min-w-0"><b>{x.now.charAt(0).toUpperCase() + x.now.slice(1)}</b><p>{x.act ? `${RTW_ACTOR_LABEL[x.act]} acts next on this step.` : 'Next on this step.'}</p></div>{x.act && <span className={`pill role-${roleClass(x.act)}`}>{RTW_ACTOR_LABEL[x.act]}</span>}</div>}
-            {x.key !== 'tna' && <StepStats step={x.key} o={o} />}   {/* 26 Nov 2026: the TNA step goes straight to the TNA */}
+            {x.key !== 'tna' ? <StepStats step={x.key} o={o} /> : <StepThin step={x.key} o={o} next={!x.on && x.now ? { text: x.now.charAt(0).toUpperCase() + x.now.slice(1), who: x.act ? RTW_ACTOR_LABEL[x.act] : null } : null} />}   {/* 26 Nov 2026: on the TNA step, one thin line */}
           </div>; })()}
         <StepBlocks stepKey={open} prefer={open === 'tna' ? 'The TNA' : undefined} className={view === 'blocks' ? 'rtw-blocks' : undefined}>
     {at('pack') && scoped !== 'sourcing' && <div className="rtw-full pb-3"><Section title="The ask" collapsible={false} right={<span className="pill role-design">Category</span>}>

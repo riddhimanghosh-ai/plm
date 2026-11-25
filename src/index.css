@@ -1246,3 +1246,9 @@ table.fab-t tfoot td { border-top: 1.5px solid var(--line); background: var(--su
 .step-block.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .step-block-dot { width: 8px; height: 8px; border-radius: 50%; } .step-block-dot.risk { background: var(--risk); } .step-block-dot.warn { background: var(--warn); }
 .step-block.on .step-block-dot { box-shadow: 0 0 0 2px var(--accent-ink); }
+.drawer .step-thin { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px 22px; align-items: baseline; padding: 9px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; font-size: 13px; }
+.drawer .step-thin i { font-style: normal; color: var(--ink-faint); } .drawer .step-thin b { font-weight: 650; color: var(--ink); }
+.drawer .step-thin em { font-style: normal; color: var(--ink-faint); } .drawer .step-thin em.bad { color: var(--risk); } .drawer .step-thin em.ok { color: var(--good); }
+.drawer .step-thin-next { margin-left: auto; } .drawer .step-thin-next b { color: var(--warn); }
+.drawer .rtw-panel-head.v2:has(.step-thin) { padding-bottom: 12px; }
+.drawer .step-thin { flex-wrap: nowrap; white-space: nowrap; overflow: hidden; } .drawer .step-thin > span { flex: none; } .drawer .step-thin-next { min-width: 0; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto !important; }
