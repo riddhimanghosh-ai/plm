@@ -35,12 +35,12 @@ classDef auto fill:#e2f0e5,stroke:#2e7d4f,stroke-width:1.6px,color:#1c4a2e;
 flowchart TD
 subgraph ASK["Asking the factories for costing"]
 direction LR
-A(["Requirement comes to<br/>Production RTW"]) --> B["<b>Nitin selects the factories</b><br/>and gives a last date to reply"] --> C["PLM mails every factory<br/>the files and a costing form link"]
+A(["Requirement comes to<br/>Production RTW"]) --> B["<b>Nitin selects the factories</b><br/>and gives a last date to reply"] --> C["PLM mails every factory<br/>the files and a costing form link<br/>(our target in-house date is not shared)"]
 end
 ASK --> D{"Factory filled the costing form<br/>before the last date?"}
 D -- "no" --> D1["Shows in red on the merchant's dashboard<br/>as a follow-up, till the factory replies"]
 D1 --> D
-D -- "yes" --> E["<b>Factory's reply comes into PLM directly</b><br/>rate per piece, lead time,<br/>fabric consumption per piece with wastage"]
+D -- "yes" --> E["<b>Factory's reply comes into PLM directly</b><br/>rate per piece, its own lead time,<br/>fabric consumption per piece with wastage"]
 E --> F{"Any factory within our<br/>target cost and in-house date?"}
 F -- "no, all are above" --> G["Category revises the target cost or date,<br/>with the reason"]
 G -. "checked again" .-> F
@@ -57,7 +57,7 @@ flowchart TD
 A(["<b>Making the PO</b><br/>PLM shows all factory replies and suggests the factory<br/>with the best rate and in-house date"]) --> B{"Style already added in Enigma?"}
 subgraph ENG["Adding the style to Enigma"]
 direction LR
-B1["<b>Category adds the style<br/>and all sizes to Enigma</b>"] --> CG["<b>PLM shows the direct COGS per piece</b><br/>factory's rate (FOB) + other PO charges<br/>+ fixed packaging, shipping and process cost<br/>e.g. ₹300 + ₹10 + ₹44 + ₹142 + ₹113 = ₹609"] --> CG2["<b>PLM fills the MRP using the multiplier</b><br/>₹609 × 3.5 = ₹2,131.50, rounded to ₹2,190<br/>(next hundred minus ₹10)<br/>category can change it"]
+B1["<b>Category adds the style<br/>and all sizes to Enigma</b><br/>SKU and price per size; no qty yet,<br/>stock goes in at the warehouse count"] --> CG["<b>PLM shows the direct COGS per piece</b><br/>factory's rate (FOB) + other PO charges<br/>+ fixed packaging, shipping and process cost<br/>e.g. ₹300 + ₹10 + ₹44 + ₹142 + ₹113 = ₹609"] --> CG2["<b>PLM fills the MRP using the multiplier</b><br/>₹609 × 3.5 = ₹2,131.50, rounded to ₹2,190<br/>(next hundred minus ₹10)<br/>category can change it"]
 end
 B -- "no" --> ENG
 ENG --> B
@@ -101,10 +101,10 @@ A --> B{"Planned dates from the factory<br/>updated on the TNA by the merchant?<
 B -- "no" --> B1["Shows on the merchant's dashboard<br/>as a follow-up, till the dates are in"]
 B1 --> B
 B -- "yes" --> B2["Planned dates saved on the TNA"]
-C -- "factory itself" --> C2["Factory raises its own fabric PO;<br/>merchant updates the fabric inward on the TNA"]
+C -- "factory itself" --> C2["Factory orders its own fabric and trims;<br/>merchant logs the factory's PO and the inward<br/>on each item line"]
 C -- "nominated vendor" --> C2
 C -- "BSC" --> C0["Sourcing sends the fabric and trims<br/>against the invoice sent with the PO"]
-C0 --> C1["Factory receives the fabric and trims;<br/>merchant updates the inward in PLM"]
+C0 --> C1["Factory receives the fabric and trims;<br/>merchant updates each item line in PLM<br/>(who gets it there, ordered, at the factory, short)"]
 C1 --> D{"Every colour checked:<br/>quality ok and qty enough?"}
 C2 --> D
 D -- "ok and enough" --> P(["Production starts"])
@@ -131,11 +131,11 @@ flowchart TD
 A(["Production starts"]) --> B["<b>Merchant updates the actual dates on the TNA</b><br/>on behalf of the factory"]
 B --> C{"Any step delayed<br/>compared to the plan?"}
 C -- "yes" --> C1["Merchant enters the revised date<br/>and the reason, as per the factory"]
-C1 --> C2["PLM shifts the pending steps;<br/>delay shows on the dashboard"]
+C1 --> C2["PLM asks which later steps move:<br/>all, only the ones picked, or none;<br/>delay shows on the dashboard"]
 C2 --> B
 C -- "no" --> D{"QC due at this step?<br/>(five QC points on the TNA)"}
 D --> E{"QC passed?<br/>(checklist, technical and look)"}
-E -- "failed, with remarks" --> F["Remarks go to the factory and the merchant;<br/>factory corrects it; merchant sends it for QC again"]
+E -- "failed, with remarks" --> F["Remarks (and the QC file, if any) go to the<br/>factory and the merchant; factory corrects it;<br/>merchant sends it for QC again"]
 F --> E
 E -- "passed" --> G{"More steps pending?"}
 G -- "yes" --> B
@@ -146,8 +146,8 @@ classDef auto fill:#e2f0e5,stroke:#2e7d4f,stroke-width:1.6px,color:#1c4a2e;
 
 <h2>6 · Dispatch and inward</h2><div class="d" data-name="6-dispatch-count-in-cogs"><pre class="mermaid">
 flowchart TD
-A(["Factory dispatches the goods;<br/>merchant updates it on the TNA"]) --> B["Merchant uploads the factory's invoice<br/>and the packing list"]
-B --> C["PLM mails both to the warehouse"]
+A(["Factory dispatches the goods;<br/>merchant updates it on the TNA"]) --> B["Merchant adds the invoice, packing list<br/>and e-way bill against the PO number<br/>(each part shipment has its own)"]
+B --> C["PLM mails them to the warehouse"]
 C --> W{"Where are the goods coming?"}
 W -- "Vasai (semi-stitched)" --> D["Prince does the inward size-wise<br/>against the PO"]
 W -- "3PL warehouse" --> D2["Merchant uploads the 3PL's<br/>consignment report"]
