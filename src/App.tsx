@@ -65,7 +65,7 @@ export default function App() {
           <Route path="/sizes" element={MTM_ONLY ? <Navigate to="/" replace /> : <PlanningSizes />} />
           <Route path="/transfers" element={MTM_ONLY ? <Navigate to="/" replace /> : <Transfers />} />
           <Route path="/marketing" element={MTM_ONLY ? <Navigate to="/" replace /> : <Marketing />} />
-          <Route path="/cogs" element={MTM_ONLY ? <Navigate to="/" replace /> : <CogsDashboard />} />
+          <Route path="/cogs" element={MTM_ONLY || RTW_ONLY ? <Navigate to="/" replace /> : <CogsDashboard />} />
           <Route path="/enigma-marketing" element={MTM_ONLY ? <Navigate to="/" replace /> : <CogsDashboard only="enigma" />} />
           <Route path="/factory-db" element={MTM_ONLY ? <Navigate to="/" replace /> : <VendorDb kind="factory" />} />
           <Route path="/cloth-vendors" element={MTM_ONLY ? <Navigate to="/" replace /> : <VendorDb kind="cloth" />} />
