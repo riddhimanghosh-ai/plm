@@ -1270,3 +1270,13 @@ table.fab-t tfoot td { border-top: 1.5px solid var(--line); background: var(--su
 .drawer .step-stats .dv2-stat { padding: 6px 12px; }
 .drawer .step-stats .dv2-stat b { font-size: 17px; }
 .drawer .step-stats .dv2-stat em { line-height: 1.35; }
+/* 26 Nov 2026 (again): the top of a step is two thin rows */
+.drawer .rtw-panel-head.v2 { padding: 0 0 8px; }
+.drawer .step-title { font-size: 17px; }
+.drawer .step-eyebrow { font-size: 11.5px; }
+.drawer .step-thin { margin-top: 6px; padding: 5px 12px; font-size: 12.5px; gap: 4px 18px; border-radius: 8px; }
+.drawer .step-blocks { margin-bottom: 8px; gap: 6px; } .drawer .step-block { padding: 4px 12px; font-size: 12.5px; }
+.drawer .dv2 { gap: 10px; }
+.drawer .dv2-stats:not(.step-stats) { gap: 10px; } .drawer .dv2-stats:not(.step-stats) .dv2-stat { padding: 6px 12px; } .drawer .dv2-stats:not(.step-stats) .dv2-stat b { font-size: 17px; }
+.drawer .dv2-act { padding: 10px 14px; } .drawer .dv2-act b { font-size: 14px; } .drawer .dv2-act p { font-size: 12.5px; margin-top: 2px; }
+.drawer .drawer-body.px-5.py-4 { padding-top: 10px; }
