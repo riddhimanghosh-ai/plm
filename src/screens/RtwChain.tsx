@@ -304,9 +304,19 @@ export function PoInvoicesSection({ o, prod }: { o: ProductionOrder; prod: boole
   const factoryPays = rows.filter(r => r.direction === 'bsc-to-factory').reduce((a, r) => a + r.amount, 0);
   const net = bscPays - factoryPays;
   const PAYER = { 'factory-to-bsc': 'BSC pays', 'bsc-to-factory': 'Factory pays' } as const;
+  /* 26 Nov 2026 (user: "make it toggles instead of scroll"): the four parts open one at a time */
+  const [part, setPart] = useState<'pay' | 'docs' | 'paid' | 'sends'>('pay');
+  const PARTS = [{ k: 'pay' as const, label: `To pay · ${fmtMoney(Math.round(led.remaining))}`, tone: led.remaining < 0 ? 'risk' : null },
+    { k: 'docs' as const, label: `Invoices and notes · ${rows.length}`, tone: null },
+    { k: 'paid' as const, label: `Payments made · ${pays.length}`, tone: null },
+    ...(supply.length ? [{ k: 'sends' as const, label: 'What BSC sends', tone: !supplyTotal ? 'warn' : null }] : [])];
   const add = () => { addPoInvoice(o.id, { doc: docT, direction: payer, kind: 'other', no: no.trim(), amount: Number(amt), what: what.trim() || DOC_LABEL[docT], file: file.trim() || null, note: null }); setNo(''); setAmt(''); setWhat(''); setFile(''); };
   return <Section title="Invoices · notes · payments" collapsible={false} right={<Pill tone={rows.length ? 'info' : 'neutral'}>{rows.length ? `${rows.length} logged` : 'none logged yet'}</Pill>}>
-    <div style={{ overflowX: 'auto' }}><table className="t compact inv-lines">
+    <div className="step-blocks inv-parts" data-block-tabs="" role="tablist">
+      {PARTS.map(x => <button key={x.k} type="button" role="tab" aria-selected={part === x.k} className={`step-block${part === x.k ? ' on' : ''}`} onClick={() => setPart(x.k)}>
+        {x.tone && <span className={`step-block-dot ${x.tone}`} aria-hidden />}{x.label}</button>)}
+    </div>
+    {part === 'docs' && <div style={{ overflowX: 'auto' }}><table className="t compact inv-lines">
       <thead><tr><th>Document</th><th>No.</th><th>What</th><th className="num">Amount ₹</th><th>Who pays</th><th>File</th><th></th></tr></thead>
       <tbody>{rows.map(r => <tr key={r.id}>
         <td><Pill tone={r.doc === 'credit-note' ? 'good' : r.doc === 'debit-note' ? 'risk' : 'neutral'}>{DOC_LABEL[r.doc ?? 'invoice']}</Pill></td>
@@ -326,16 +336,15 @@ export function PoInvoicesSection({ o, prod }: { o: ProductionOrder; prod: boole
         <td><Input value={file} onChange={e => setFile(e.target.value)} placeholder="file.pdf" style={{ width: 72 }} /></td>
         <td><Button size="sm" variant="primary" disabled={!no.trim() || !Number(amt)} onClick={add}>+ Add</Button></td>
       </tr>}</tbody>
-    </table></div>
-    {supply.length > 0 && <div className="supply-inv mt-3">
+    </table></div>}
+    {part === 'sends' && supply.length > 0 && <div className="supply-inv">
       <div className="flex items-center gap-2 flex-wrap"><b className="text-[13px]">What BSC sends on this style</b><span className="text-[12px]" style={faint}>{supply.map(l => `${l.item} ${l.qty} ${l.unit}`).join(' · ')}</span>
         <span className="ml-auto flex items-center gap-2"><b className="text-[13px]">{fmtMoney(supplyTotal)}</b></span></div>
       <div className="pt-1"><TransferStatus o={o} /></div>
       {!supplyTotal && <div className="text-[11.5px] pt-1" style={{ color: 'var(--warn)' }}>Add a rate to the BOM lines BSC sends to price the invoice.</div>}
     </div>}
 
-    <div className="cap pt-4">Payments made</div>
-    <div style={{ overflowX: 'auto' }}><table className="t compact inv-lines">
+    {part === 'paid' && <div style={{ overflowX: 'auto' }}><table className="t compact inv-lines">
       <thead><tr><th>Date</th><th>Reference</th><th>Note</th><th className="num">Amount ₹</th><th>Logged</th><th></th></tr></thead>
       <tbody>{pays.map(x => <tr key={x.id}><td className="text-[12.5px]">{fmtDate(x.on)}</td><td className="mono text-[12px]">{x.ref ?? '—'}</td><td className="text-[12.5px]" style={{ whiteSpace: 'normal' }}>{x.note ?? '—'}</td><td className="num">{fmtMoney(x.amount)}</td>
         <td className="text-[11.5px]" style={soft}>{x.by}{x.via === 'upload' ? " · finance's upload" : ''}</td><td>{prod && <button type="button" className="vlink text-[11.5px]" onClick={() => removePoPayment(o.id, x.id)}>×</button>}</td></tr>)}
@@ -343,9 +352,9 @@ export function PoInvoicesSection({ o, prod }: { o: ProductionOrder; prod: boole
       {prod && <tr><td><Input type="date" value={pOn} onChange={e => setPOn(e.target.value)} style={{ width: 132 }} /></td><td><Input value={pRef} onChange={e => setPRef(e.target.value)} placeholder="UTR / cheque no." style={{ width: 120 }} /></td><td><Input value={pNote} onChange={e => setPNote(e.target.value)} placeholder="25% advance, balance…" style={{ width: '100%', minWidth: 120 }} /></td>
         <td className="num"><Input type="number" min={0} value={pAmt} onChange={e => setPAmt(e.target.value)} placeholder="₹" style={{ width: 96, textAlign: 'right' }} /></td>
         <td colSpan={2}><Button size="sm" variant="primary" disabled={!Number(pAmt) || !pOn} onClick={() => { addPoPayment(o.id, { on: fromDateInput(pOn)!, amount: Number(pAmt), ref: pRef.trim() || null, note: pNote.trim() || null }); setPAmt(''); setPRef(''); setPNote(''); }}>+ Add</Button></td></tr>}</tbody>
-    </table></div>
+    </table></div>}
 
-    <div className="po-totals mt-3" style={{ maxWidth: 420, marginLeft: 'auto' }}>
+    {part === 'pay' && <div className="po-totals" style={{ maxWidth: 520 }}>
       <div className="kv"><span className="k">PO total</span><span className="v">{fmtMoney(Math.round(led.poTotal))}</span></div>
       <div className="kv"><span className="k">Less: BSC's invoices and debit notes<span className="block text-[11px]" style={faint}>material BSC sent, deductions</span></span><span className="v">− {fmtMoney(Math.round(led.bscInvoiced))}</span></div>
       {led.counted && <div className="kv"><span className="k">Less: not received<span className="block text-[11px]" style={faint}>{led.receivedPcs} of {led.poPcs} pcs counted in by the warehouse{led.rejectedPcs ? ` · ${led.rejectedPcs} damaged` : ''}</span></span><span className="v" style={{ color: led.shortValue ? 'var(--risk)' : undefined }}>− {fmtMoney(led.shortValue)}</span></div>}
@@ -354,7 +363,7 @@ export function PoInvoicesSection({ o, prod }: { o: ProductionOrder; prod: boole
       <div className="kv po-grand"><span className="k">Remaining to pay</span><span className="v" style={{ color: led.remaining < 0 ? 'var(--risk)' : undefined }}>{fmtMoney(Math.round(led.remaining))}</span></div>
       {led.advancePct > 0 && <div className="text-[11.5px] pt-1" style={{ color: led.advancePending > 0 ? 'var(--warn)' : 'var(--good)' }}>{led.advancePct}% up front {led.advanceWhen ?? ''}: {fmtMoney(led.advanceDue)} · {led.advancePending > 0 ? `${fmtMoney(led.advancePending)} still to pay` : 'paid'}</div>}
       <div className="text-[11px] pt-1" style={faint}>Factory has invoiced {fmtMoney(Math.round(led.factoryInvoiced))} so far{!o.poNo ? ' · no PO yet' : ''}</div>
-    </div>
+    </div>}
     {view && <InvoicePreview o={o} inv={view} onClose={() => setView(null)} />}
     {!prod && !rows.length && <ActsBy role="production" does="logs every invoice and note, both ways" />}
   </Section>;

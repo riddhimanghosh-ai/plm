@@ -44,7 +44,8 @@ D -- "yes" --> E["<b>Factory's reply comes into PLM directly</b><br/>rate per pi
 E --> F{"Any factory within our<br/>target cost and in-house date?"}
 F -- "no, all are above" --> G["Category revises the target cost or date,<br/>with the reason"]
 G -. "checked again" .-> F
-F -- "yes" --> H["<b>Category completes the BOM</b><br/>from the factory's costing and freezes it<br/>(any later change becomes a revision)"]
+F -- "yes" --> NP2["<b>Nitin (production) selects the factory</b><br/>from the replies, with PLM's suggestion:<br/>cheapest that still lands in time;<br/>category still sees every reply"]
+NP2 --> H["<b>Category completes the BOM</b><br/>from the factory's costing and freezes it<br/>(any later change becomes a revision);<br/>every line has its GST and HSN code"]
 H --> H2["Category confirms who will<br/>supply the fabric"]
 H2 --> I(["Next: adding to Enigma<br/>and making the PO"])
 class C,D1,E,F auto
@@ -54,7 +55,7 @@ classDef auto fill:#e2f0e5,stroke:#2e7d4f,stroke-width:1.6px,color:#1c4a2e;
 
 <h2>3 · Adding to Enigma, PO draft, Desai and approval</h2><div class="d" data-name="3-enigma-skus-po-approval"><pre class="mermaid">
 flowchart TD
-A(["<b>Making the PO</b><br/>PLM shows all factory replies and suggests the factory<br/>with the best rate and in-house date"]) --> B{"Style already added in Enigma?"}
+A(["<b>Making the PO</b><br/>on the factory Nitin selected;<br/>category still sees all the replies"]) --> B{"Style already added in Enigma?"}
 subgraph ENG["Adding the style to Enigma"]
 direction LR
 B1["<b>Category adds the style<br/>and all sizes to Enigma</b><br/>SKU and price per size; no qty yet,<br/>stock goes in at the warehouse count"] --> CG["<b>PLM shows the direct COGS per piece</b><br/>factory's rate (FOB) + other PO charges<br/>+ fixed packaging, shipping and process cost<br/>e.g. ₹300 + ₹10 + ₹44 + ₹142 + ₹113 = ₹609"] --> CG2["<b>PLM fills the MRP using the multiplier</b><br/>₹609 × 3.5 = ₹2,131.50, rounded to ₹2,190<br/>(next hundred minus ₹10)<br/>category can change it"]
@@ -64,15 +65,20 @@ ENG --> B
 ENG -.-> MK["<b>Marketing team fills the product details</b><br/>at the same time"]
 MK -.-> MK2(["Needed before the style goes live;<br/>the PO does not wait for it"])
 B -- "yes" --> C["Category selects one or more styles<br/>going to the same factory"]
-C --> C2["<b>PLM makes the PO draft</b><br/>every style as one line, with one total"]
-C2 --> CS["Category sends the PO for approval<br/>and selects the approvers"]
+C --> C2["<b>PLM makes the PO draft</b><br/>every style as one line, with one total;<br/>payment terms 45 days from the factory database"]
+C2 --> TD{"Different payment terms<br/>agreed with the factory?"}
+TD -- "yes" --> TD1["Category fills the deviation and the reason;<br/>it shows on the PO, its mail and to the approvers"]
+TD1 --> CS
+TD -- "no" --> CS
+CS["Category sends the PO for approval<br/>and selects the approvers"]
 CS --> DZ["<b>PO first goes to Desai</b><br/>to check the materials BSC has to send"]
 DZ --> DZ1{"BSC has full stock,<br/>from these vendors?"}
 DZ1 -- "yes" --> DZ4
 DZ1 -- "no" --> DZ2["Desai updates the BOM: changes the vendor,<br/>and marks who will supply the balance qty"]
 DZ2 --> DZ3["PLM splits that BOM item<br/>and keeps a record of the revision"]
 DZ3 --> DZ4["Desai confirms; PO goes to the approvers"]
-DZ4 --> D{"Who has to approve?"}
+DZ4 --> NUM["<b>Approvers see the numbers</b><br/>making cost, MRP, intake margin vs the norm<br/>(MRP − cost) ÷ MRP, rate of sale,<br/>payment terms and any up-front payment"]
+NUM --> D{"Who has to approve?"}
 D -- "both" --> E["HOD and finance"]
 D -- "only HOD" --> E1["HOD"]
 D -- "only finance" --> E2["Finance"]
@@ -80,16 +86,15 @@ D -- "no approval needed (with reason)" --> K
 E --> F{"Approved by the<br/>approve-by date?"}
 E1 --> F
 E2 --> F
-F -- "rejected, with a comment" --> G["Category corrects the PO<br/>and sends it again"]
+F -- "rework the cost or the MRP,<br/>with a comment" --> G["Category reworks the PO<br/>and sends it again"]
 G --> CS
 F -- "no reply by the date" --> F1["Shows as delayed<br/>in the approver's list"]
 F1 --> F
 F -- "approved by all" --> K["<b>PLM raises the PO</b><br/>one PO number for all the styles on it"]
+K --> N(["<b>PLM mails the PO to the factory and the merchant</b><br/>with its terms, the TNA form and vendor details<br/>(no material invoice with the PO mail)"])
 K --> L{"Is BSC sending any<br/>fabric or trims?"}
-L -- "yes" --> M["PLM makes the invoice for that material,<br/>as per the BOM Desai confirmed"]
-L -- "no" --> N
-M --> N(["<b>PLM mails the PO to the factory and the merchant</b><br/>along with the invoice, the TNA form and vendor details"])
-class A,B,C2,DZ3,F1,K,L,M,N,CG,CG2 auto
+L -- "yes" --> M(["Each material goes on Desai's list to send<br/>(next: sending it, one by one)"])
+class B,C2,DZ3,F1,K,L,M,N,CG,CG2,NUM auto
 style ENG fill:#faf7f0,stroke:#cfc6b2,stroke-dasharray:4 3,color:#6b665c
 classDef auto fill:#e2f0e5,stroke:#2e7d4f,stroke-width:1.6px,color:#1c4a2e;
 </pre></div>
@@ -103,8 +108,9 @@ B1 --> B
 B -- "yes" --> B2["Planned dates saved on the TNA"]
 C -- "factory itself" --> C2["Factory orders its own fabric and trims;<br/>merchant logs the factory's PO and the inward<br/>on each item line"]
 C -- "nominated vendor" --> C2
-C -- "BSC" --> C0["Sourcing sends the fabric and trims<br/>against the invoice sent with the PO"]
-C0 --> C1["Factory receives the fabric and trims;<br/>merchant updates each item line in PLM<br/>(who gets it there, ordered, at the factory, short)"]
+C -- "BSC" --> C0["<b>Desai sends each material one by one</b><br/>adds the shipment number and marks it sent"]
+C0 --> C0B["PLM makes that material's invoice and mails it<br/>to the factory, merchant, production and finance;<br/>logged under the PO's invoices and notes"]
+C0B --> C1["Factory receives the fabric and trims;<br/>merchant updates each item line in PLM<br/>(who gets it there, ordered, at the factory, short)"]
 C1 --> D{"Every colour checked:<br/>quality ok and qty enough?"}
 C2 --> D
 D -- "ok and enough" --> P(["Production starts"])
@@ -119,9 +125,10 @@ Q["Factory or merchant asks<br/>for a new cut ratio"] --> R["Category gives the 
 end
 CR --> T{"Approved again by<br/>HOD, finance or both?"}
 T -- "rejected" --> CR
-T -- "approved" --> U["PO revision number goes up;<br/>PLM mails the revised PO"]
+T -- "approved" --> U["PO revision number goes up;<br/>PLM mails the revised PO;<br/>the old version stays in the PO history,<br/>mapped to the new one"]
+U --> U2["Desai's list re-reads: a line no longer needed<br/>is struck through, not to be sent;<br/>a changed qty shows what it was"]
 U --> P
-class B1,S,U auto
+class B1,S,U,U2,C0B auto
 style CR fill:#faf7f0,stroke:#cfc6b2,stroke-dasharray:4 3,color:#6b665c
 classDef auto fill:#e2f0e5,stroke:#2e7d4f,stroke-width:1.6px,color:#1c4a2e;
 </pre></div>
@@ -173,14 +180,15 @@ classDef auto fill:#e2f0e5,stroke:#2e7d4f,stroke-width:1.6px,color:#1c4a2e;
 
 <h2>7 · Finance: PO approval and payments</h2><div class="d" data-name="7-finance-approve-and-payments"><pre class="mermaid">
 flowchart TD
-A(["Category sends the PO draft for approval"]) --> B{"Is finance one of the approvers?"}
+A(["Category sends the PO draft for approval"]) --> A2["Finance sees making cost, MRP, margin vs norm,<br/>rate of sale, payment terms (45 days or the deviation)<br/>and any up-front payment: amount, share, when due"]
+A2 --> B{"Is finance one of the approvers?"}
 B -- "no, only HOD" --> K["PO raised after the HOD approves"]
 B -- "yes" --> C{"Finance approves?"}
-C -- "rejected, with a comment" --> C1["Goes back to category to correct<br/>and send again"]
+C -- "rework the cost or the MRP,<br/>with a comment" --> C1["Goes back to category to rework<br/>and send again"]
 C1 --> A
 C -- "approved" --> K2["PLM raises the PO and mails it"]
 K --> NP
-K2 --> NP["<b>Net amount payable on the PO</b><br/>PO total − BSC's material invoice<br/>− debit notes − pieces not received"]
+K2 --> NP["<b>Net amount payable on the PO</b><br/>PO total − BSC's material invoices<br/>(one per material Desai sent)<br/>− debit notes − pieces not received"]
 NP --> P["Finance pays the factory, full or in parts<br/>(payment done outside PLM)"]
 P --> R{"How is the payment entered?"}
 R -- "one payment" --> R1["Finance enters it on the PO"]
@@ -192,7 +200,7 @@ R3 -- "yes" --> S
 R1 --> S{"Full net amount paid?"}
 S -- "no: PO shows total, paid and balance<br/>(paid ₹400 of ₹1,000 → ₹600 balance)" --> P
 S -- "yes" --> L(["PO fully paid"])
-class K,K2,NP,R5,R3,R4,S,L auto
+class A2,K,K2,NP,R5,R3,R4,S,L auto
 classDef auto fill:#e2f0e5,stroke:#2e7d4f,stroke-width:1.6px,color:#1c4a2e;
 </pre></div>
 
