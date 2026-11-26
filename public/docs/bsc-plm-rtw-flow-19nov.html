@@ -10,7 +10,7 @@ B -- "bulk sheet" --> B1{"PLM checks every row of the sheet"}
 B1 -- "row has an error" --> B2["That row is skipped and shown in red,<br/>so category can correct it"]
 subgraph REQ["Category fills its part of the requirement"]
 direction LR
-C["<b>1 · Requirement</b><br/>style, approx qty,<br/>target in-house date<br/>and target cost"] --> C2["<b>2 · Fabric details</b><br/>with fabric photo"] --> C3["<b>3 · Tech pack</b>"] --> C4["<b>4 · Trim card</b>"] --> D["<b>5 · BOM</b><br/>comes pre-filled from<br/>the category template"]
+C["<b>1 · Requirement</b><br/>style, approx qty,<br/>target in-house date,<br/>target cost and<br/>rate of sale (pcs a week)"] --> C2["<b>2 · Fabric details</b><br/>with fabric photo"] --> C3["<b>3 · Tech pack</b>"] --> C4["<b>4 · Trim card</b>"] --> D["<b>5 · BOM</b><br/>comes pre-filled from<br/>the category template;<br/>GST and HSN on every line"]
 end
 B1 -- "row is fine" --> REQ
 B -- "single style" --> REQ
@@ -82,7 +82,6 @@ NUM --> D{"Who has to approve?"}
 D -- "both" --> E["HOD and finance"]
 D -- "only HOD" --> E1["HOD"]
 D -- "only finance" --> E2["Finance"]
-D -- "no approval needed (with reason)" --> K
 E --> F{"Approved by the<br/>approve-by date?"}
 E1 --> F
 E2 --> F
@@ -141,7 +140,8 @@ C -- "yes" --> C1["Merchant enters the revised date<br/>and the reason, as per t
 C1 --> C2["PLM asks which later steps move:<br/>all, only the ones picked, or none;<br/>delay shows on the dashboard"]
 C2 --> B
 C -- "no" --> D{"QC due at this step?<br/>(five QC points on the TNA)"}
-D --> E{"QC passed?<br/>(checklist, technical and look)"}
+D --> QV["<b>QC opens only its checks</b><br/>not the whole TNA: the checklist,<br/>technical and aesthetic remarks,<br/>and a QC file if needed"]
+QV --> E{"QC passed?"}
 E -- "failed, with remarks" --> F["Remarks (and the QC file, if any) go to the<br/>factory and the merchant; factory corrects it;<br/>merchant sends it for QC again"]
 F --> E
 E -- "passed" --> G{"More steps pending?"}
@@ -157,9 +157,10 @@ A(["Factory dispatches the goods;<br/>merchant updates it on the TNA"]) --> B["M
 B --> C["PLM mails them to the warehouse"]
 C --> W{"Where are the goods coming?"}
 W -- "Vasai (semi-stitched)" --> D["Prince does the inward size-wise<br/>against the PO"]
-W -- "3PL warehouse" --> D2["Merchant uploads the 3PL's<br/>consignment report"]
+W -- "3PL warehouse" --> D2["Merchant uploads the 3PL's<br/>consignment report<br/>(or PLM takes it through the 3PL's API,<br/>if their system allows it)"]
 D2 --> D3["PLM fills the size-wise qty<br/>from the report"]
-D --> E{"Full qty received?"}
+D --> D1["<b>PLM updates the Enigma inventory</b><br/>with the pieces counted in, size by size<br/>(damaged pieces are not added)"]
+D1 --> E{"Full qty received?"}
 D3 --> E
 E -- "yes" --> H["Received in full"]
 E -- "some pieces damaged" --> E1["Entered with a remark"]
@@ -174,7 +175,7 @@ H --> M{"Product details from<br/>marketing done?"}
 M -- "no" --> M1["Stays on marketing's pending list;<br/>red if goods arrive within 3 weeks"]
 M1 --> M
 M -- "yes" --> M2(["Ready to go live"])
-class C,W,D3,E,G2,M,M1 auto
+class C,W,D1,D3,E,G2,M,M1 auto
 classDef auto fill:#e2f0e5,stroke:#2e7d4f,stroke-width:1.6px,color:#1c4a2e;
 </pre></div>
 
@@ -187,8 +188,12 @@ B -- "yes" --> C{"Finance approves?"}
 C -- "not approved, with remarks" --> C1["Goes back to category to change<br/>and send again"]
 C1 --> A
 C -- "approved" --> K2["PLM raises the PO and mails it"]
-K --> NP
-K2 --> NP["<b>Net amount payable on the PO</b><br/>PO total − BSC's material invoices<br/>(one per material Desai sent)<br/>− debit notes − pieces not received"]
+K --> UP
+K2 --> UP{"Up-front payment on the PO?"}
+UP -- "yes" --> UP1["Shows to finance as due:<br/>amount, share and when"]
+UP1 --> P
+UP -- "no" --> NP
+NP["<b>Net amount payable on the PO</b><br/>PO total − BSC's material invoices<br/>(one per material Desai sent)<br/>− debit notes − pieces not received"]
 NP --> P["Finance pays the factory, full or in parts<br/>(payment done outside PLM)"]
 P --> R{"How is the payment entered?"}
 R -- "one payment" --> R1["Finance enters it on the PO"]
@@ -200,7 +205,7 @@ R3 -- "yes" --> S
 R1 --> S{"Full net amount paid?"}
 S -- "no: PO shows total, paid and balance<br/>(paid ₹400 of ₹1,000 → ₹600 balance)" --> P
 S -- "yes" --> L(["PO fully paid"])
-class A2,K,K2,NP,R5,R3,R4,S,L auto
+class A2,K,K2,NP,UP,UP1,R5,R3,R4,S,L auto
 classDef auto fill:#e2f0e5,stroke:#2e7d4f,stroke-width:1.6px,color:#1c4a2e;
 </pre></div>
 

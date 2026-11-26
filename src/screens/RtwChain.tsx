@@ -374,7 +374,7 @@ export function PoInvoicesSection({ o, prod }: { o: ProductionOrder; prod: boole
    Drafted from the requirement's colours and sizes at the reply's rate; Nitin edits every line before raising it. ── */
 const PAYMENT_TERMS = ['45 days from receipt at the warehouse', '30 days from receipt at the warehouse', '50% advance, 50% on dispatch', 'On dispatch, against invoice'];
 export type PoAsk = { needs: ApproverRole[]; deadline: string; note: string | null };
-const PO_NEEDS: { id: string; label: string; needs: ApproverRole[] }[] = [{ id: 'both', label: 'Both HOD and finance', needs: ['hod', 'finance'] }, { id: 'hod', label: 'Only HOD', needs: ['hod'] }, { id: 'finance', label: 'Only finance', needs: ['finance'] }, { id: 'skip', label: 'Skip approval', needs: [] }];
+const PO_NEEDS: { id: string; label: string; needs: ApproverRole[] }[] = [{ id: 'both', label: 'Both HOD and finance', needs: ['hod', 'finance'] }, { id: 'hod', label: 'Only HOD', needs: ['hod'] }, { id: 'finance', label: 'Only finance', needs: ['finance'] }];   // 26 Nov 2026: no skipping; every PO goes to HOD, finance or both
 export function PoForm({ o, vendorId, rate, fabricBy, onCancel, onRaise, initialDoc, title }: { o: ProductionOrder; vendorId: string; rate: number; fabricBy: FabricBy; onCancel: () => void; onRaise: (d: PoDoc, ask: PoAsk) => void; initialDoc?: PoDoc | null; title?: string }) {
   const [need, setNeed] = useState('both'); const [deadline, setDeadline] = useState(dateInput(new Date(Date.now() + 2 * 864e5).toISOString())); const [askNote, setAskNote] = useState('');
   const { db } = useApp();
