@@ -41,6 +41,18 @@ export interface Vendor {
   dailyTarget?: number;          // Swati's learned feed per day ("Mahendra 300, Harsh 60") — caps headroom when set
   corporate?: boolean;           // corporate orders always go here
   urgentReserve?: boolean;       // kept with breathing space for one-, two-, three-day urgents
+  /* 26 Nov 2026 (discovery): what BSC holds on every factory before it pays it */
+  compliance?: FactoryCompliance | null;
+}
+export interface FactoryCompliance {
+  gstin: string | null; hsn: string[];                       // GST number; the HSN codes it invoices under
+  bank: { holder: string | null; account: string | null; ifsc: string | null; bank: string | null };
+  msme: { registered: boolean; udyam: string | null };     // MSME status, with the Udyam number when registered
+  cheque: string | null;                                     // the cancelled cheque, as a file
+  certificates: string[];                                    // certificates, as files
+  termsDays: number;                                         // default payment terms: 45 days from receipt
+  fabricTerms: string | null;                                // the terms agreed for fabric supplied, as discussed
+  exceptions: { note: string; by: string; on: string }[];    // anything else, agreed offline and noted here
 }
 
 /* ---------- RTW: the production order — one relay, six writers -------- */
@@ -167,6 +179,7 @@ export interface BomLine {
   vendor?: string | null;        // who it is bought from: BSC's vendor, or the one BSC nominates
   options?: BomOption[];         // 17 Nov 2026: what sourcing offers for this line; category picks one, which sets suppliedBy, vendor and rate
   chosen?: string | null;        // the option category picked
+  hsn?: string | null;           // 26 Nov 2026: the HSN code of the material, beside its GST
   gstPct?: number | null;        // GST % on this line, from the picked option
   vendorState?: string | null;   // the vendor's state, from the picked option
   /* 19 Nov 2026 (Parag): the cloth line's width, the wastage on top of the consumption, and where the quantity came from */
@@ -257,6 +270,7 @@ export type DeliveryLocation = '3PL warehouse' | 'Vasai · in-house';
 export interface PoLine { id: string; colour: string; sizes: { size: string; qty: number }[]; rate: number; hsn?: string | null }
 export interface PoDoc { lines: PoLine[]; charges: { label: string; amount: number }[]; gstPct: number; priceBasis: string; paymentTerms: string; shipBy: string | null; notes: string | null;
   /* the commercial terms a real PO carries (16 Nov 2026) */
+  termsDeviation?: { terms: string; why: string } | null;   // 26 Nov 2026: paymentTerms is the 45-day default; a deviation changes it and stays visible to the approvers
   goodsExpectedBy?: string | null; rawMaterialTerms?: string | null;   // 17 Nov 2026: when the goods are expected in-house; who supplies which raw material, and the vendors BSC nominates
   advancePct?: number; advanceWhen?: string;   // 17 Nov 2026: part of the payment up front, the rest on the payment terms
   revision?: number; deliveryBasis?: 'ex-factory' | 'in-house'; tolerancePct?: number; aql?: string; lateDeduction?: string | null;
@@ -278,7 +292,7 @@ export type ApproverRole = 'hod' | 'finance';
 export interface PoApproval { vendorId: string; fabricBy: FabricBy; needs: ApproverRole[]; deadline: string; askedOn: string; by: string; note: string | null;
   group?: string | null;   // 19 Nov 2026 (Parag): one PO can carry several requirements; they share this id, one approval and one PO number
   doc?: PoDoc | null; kind?: 'new' | 'revision';   // the drafted PO the approvers approve; on the last approval it is raised (or the revision applied) and mailed by itself
-  decisions: { role: ApproverRole; by: string; on: string; approved: boolean; comment: string | null }[] }
+  decisions: { role: ApproverRole; by: string; on: string; approved: boolean; comment: string | null; rework?: 'cost' | 'mrp' | null }[] }   // rework (26 Nov 2026): not approved, sent back to rework the cost or the MRP
 /* a payment made against the PO: keyed by hand or from finance's upload */
 export interface PoPayment { id: string; on: string; amount: number; ref: string | null; note: string | null; by: string; via: 'manual' | 'upload' }
 /* 25 Nov 2026: one dispatch against a PO: the merchandiser adds the invoice, packing list and e-way bill against the PO number.
@@ -286,7 +300,7 @@ export interface PoPayment { id: string; on: string; amount: number; ref: string
 export interface EwayBill { no: string; on: string | null; validTill: string | null; file: string | null }
 export interface DispatchDocs { no: string; amount: number; uploadedOn: string; by: string; file: string | null; invoiceOn?: string | null; poNo?: string | null; part?: number | null; eway?: EwayBill | null;
   packingList: { size: string; qty: number }[]; packingFile?: string | null; packedPcs?: number | null; mailedOn: string | null; mailedTo: string[]; mail?: MailDraft | null }
-export interface PoInvoice { id: string; lines?: { item: string; qty: number; unit: string; rate: number; amount: number }[] | null; doc?: 'invoice' | 'debit-note' | 'credit-note' | 'other'; direction: 'bsc-to-factory' | 'factory-to-bsc'; kind: 'fabric' | 'trim' | 'service' | 'other'; no: string; amount: number; what: string; file: string | null; on: string; by: string; note: string | null }
+export interface PoInvoice { mailedTo?: string[] | null; mailedOn?: string | null; id: string; lines?: { item: string; qty: number; unit: string; rate: number; amount: number }[] | null; doc?: 'invoice' | 'debit-note' | 'credit-note' | 'other'; direction: 'bsc-to-factory' | 'factory-to-bsc'; kind: 'fabric' | 'trim' | 'service' | 'other'; no: string; amount: number; what: string; file: string | null; on: string; by: string; note: string | null }
 
 export type SampleStage = 'prototype' | 'sample' | 'trial';   // prototype · sampling cycle · trial cycle
 export interface SampleCycleRound { n: number; kind: SampleStage; sentOn: string | null; dueOn: string | null; sampledOn: string | null; trialOn: string | null; outcome: 'approved' | 'remarks' | null; remarks: string | null; cadUpdatedOn: string | null }
@@ -306,6 +320,9 @@ export interface ProductionOrder {
   sizeBreakup: { size: string; qty: number }[];
   targetInhouse: string;         // ISO — the business commitment
   targetCost: number;
+  rateOfSale?: number | null;    // 26 Nov 2026: category's rate of sale for the style, pieces a week — shown to HOD and finance at approval
+  factoryPick?: { vendorId: string; by: string; on: string; why: string | null } | null;
+  poHistory?: { rev: number; doc: PoDoc; from: string; to: string; by: string; why: string | null }[] | null;   // 26 Nov 2026: every earlier version of the PO, each mapped to the revision that replaced it   // 26 Nov 2026: production selects the factory after counter sourcing; category drafts the PO on it
   styleHandover: string;         // ISO — lead time starts here
   fabricNominated: boolean;
   sourcingMode?: SourcingMode;                 // default: fabricNominated ? 'bsc-buys' : 'vendor-sources'
@@ -1152,6 +1169,9 @@ export interface Db {
   creditLedger?: CreditEntry[];
 }
 
-export interface TransferLine { idx: number; item: string; unit: string; rate: number; bomQty: number; sendQty: number; vendor?: string | null; rest: SuppliedBy | null; restVendor?: string | null; restRate?: number | null; remark: string | null }
+export interface TransferLine { idx: number; item: string; unit: string; rate: number; bomQty: number; sendQty: number;
+  sentOn?: string | null; sentBy?: string | null; invoiceNo?: string | null; shipmentNo?: string | null;   // 26 Nov 2026: Desai sends each material on its own; its invoice is mailed when he marks it sent
+  dropped?: { on: string; why: string } | null; was?: number | null;          // a revised PO: a line no longer to be sent (struck through), or its quantity before the revision
+  vendor?: string | null; rest: SuppliedBy | null; restVendor?: string | null; restRate?: number | null; remark: string | null }
 export interface TransferNote { id: string; no: string; on: string; lines: TransferLine[]; sentOn: string | null; by: string | null; invoiceNo: string | null; mail: { to: string[]; cc: string[]; attachments: string[] } | null; dispatch: string | null }
 export interface MarketingDetails { title: string; description: string; buzzwords: string[]; bullets: string[]; fabricCare: string; fitNotes: string; seo: string; pointers: string[]; savedOn: string | null; by: string | null; doneOn: string | null }

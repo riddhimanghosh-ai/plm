@@ -8,7 +8,7 @@ import { useSearchParams } from 'react-router-dom';
 import { useApp } from '../store';
 import type { ProductionOrder, TransferNote, SuppliedBy } from '../domain/types';
 import { fmtDate, fmtMoney, daysAgo } from '../domain/engines';
-import { transfersOf, transferOpenOf, untransferredOf, supplyLinesOf, supplyInvoicesOf, transferMailOf } from '../domain/rtwPack';
+import { transfersOf, transferOpenOf, untransferredOf, supplyLinesOf, supplyInvoicesOf, transferMailOf, sendListOf, materialMailTo } from '../domain/rtwPack';
 import { Page, Card, Pill, Drawer, Empty, Stats, Input, Button, Section, Select, Seg, MultiFilter, passes } from '../ui';
 import { RtwRequirement } from './RtwRequirement';
 
@@ -20,10 +20,10 @@ export function TransferStatus({ o }: { o: ProductionOrder }) {
   const sc = o.stockCheck; const inv = supplyInvoicesOf(o)[0] ?? null;
   if (!supplyLinesOf(o).length && !sc) return <span className="text-[12.5px]" style={faint}>nothing on this style is sent by BSC, so no invoice</span>;
   return <span className="text-[12.5px] flex gap-2 flex-wrap items-center">
-    {!sc ? <span style={faint}>Desai confirms these lines when the PO is drafted; the invoice goes with the PO mail</span>
+    {!sc ? <span style={faint}>Desai confirms these lines when the PO is drafted; after the PO he sends each one, and its invoice goes then</span>
       : sc.checkedOn ? <Pill tone="good">confirmed by {sc.by ?? 'Desai'} {fmtDate(sc.checkedOn)}</Pill>
       : <><Pill tone="warn">with Desai to confirm · the approvers wait</Pill><a className="vlink" href={`#/transfers?open=${o.id}`}>open on Desai's screen →</a></>}
-    {inv ? <span>invoice <span className="mono">{inv.no}</span> · {fmtMoney(inv.amount)} · mailed with the PO</span> : o.poNo ? null : sc?.checkedOn ? <span style={faint}>invoice made when the PO is raised</span> : null}
+    {inv ? <span>{supplyInvoicesOf(o).length} invoice{supplyInvoicesOf(o).length === 1 ? '' : 's'} so far · {fmtMoney(supplyInvoicesOf(o).reduce((a, x) => a + x.amount, 0))}</span> : o.poNo ? <span style={faint}>each material's invoice is mailed when Desai sends it</span> : null}
   </span>;
 }
 
@@ -62,7 +62,7 @@ export function TransferForm({ o, t, can, onSent, check }: { o: ProductionOrder;
     </table><datalist id="tn-vendors">{vendorNames.map(n => <option key={n} value={n} />)}</datalist></div>
     {check ? (!sent ? <div className="flex items-center gap-2 flex-wrap pt-3">
       {can ? <Button variant="primary" onClick={() => { const input = rows.map((r, k) => ({ idx: r.idx, sendQty: val(k), vendor: r.vendor.trim() && r.vendor.trim() !== r.vendor0 ? r.vendor.trim() : null, rest: val(k) < t.lines[k].bomQty ? r.rest : null, restVendor: r.rest !== 'factory' ? (r.restVendor.trim() || null) : null, restRate: r.restRate === '' ? null : Number(r.restRate), remark: r.remark.trim() || null })); confirmStockCheck(o.id, input); onSent?.(); }}>Confirm · send on to the approvers →</Button> : <span className="text-[12px]" style={faint}>Desai confirms it</span>}
-      <span className="text-[12px]" style={faint}>Then it goes to the approvers. The invoice is made from this when the PO is raised, and goes in the PO mail.</span>
+      <span className="text-[12px]" style={faint}>Then it goes to the approvers. After the PO, you send each material from your list; its invoice is mailed then.</span>
     </div> : <div className="text-[12.5px] pt-2" style={{ color: 'var(--good)' }}>Confirmed {fmtDate(t.sentOn!)} by {t.by}. The BOM shows what BSC supplies and who supplies the rest; the PO went on to the approvers.</div>)
     : !sent ? <div className="flex items-end gap-2 flex-wrap pt-3">
       {can && <div style={{ flex: '1 1 260px' }}><div className="cap" style={{ margin: '0 0 4px' }}>Dispatch · how it goes</div><Input value={dispatch} onChange={e => setDispatch(e.target.value)} placeholder="by road · BSC tempo · LR 4471" /></div>}
@@ -80,7 +80,7 @@ export function StockCheckSection({ o }: { o: ProductionOrder }) {
   if (!sc) return null;
   const t: TransferNote = { id: 'check', no: 'Stock check', on: sc.on, lines: sc.lines, sentOn: sc.checkedOn, by: sc.by, invoiceNo: null, mail: null, dispatch: null };
   return <Section title="Desai · the BOM lines BSC supplies, on this PO draft" collapsible={false} right={<span className="flex gap-2 items-center"><span className="pill role-materials">Desai</span>{sc.checkedOn ? <Pill tone="good">confirmed {fmtDate(sc.checkedOn)}</Pill> : <Pill tone="warn">with Desai · the approvers wait</Pill>}</span>}>
-    <div className="text-[12.5px] pb-2" style={soft}>The PO draft came to Desai first, {fmtDate(sc.on)}, for the pcs on the PO. He confirms what BSC has, the vendor on each line, and who supplies any shortfall; the BOM follows. Then it goes to the approvers, and once approved the PO is mailed to the factory with the invoice for what BSC sends.</div>
+    <div className="text-[12.5px] pb-2" style={soft}>The PO draft came to Desai first, {fmtDate(sc.on)}, for the pcs on the PO. He confirms what BSC has, the vendor on each line, and who supplies any shortfall; the BOM follows. Then it goes to the approvers. Once the PO is raised, each material goes on his list to send, and its invoice is mailed when he sends it.</div>
     <TransferForm key={sc.checkedOn ?? 'open'} o={o} t={t} can={can} check />
   </Section>;
 }
@@ -90,38 +90,48 @@ export function TransferSection({ o }: { o: ProductionOrder }) {
   const { role, newTransfer } = useApp(); const can = role === 'materials' || role === 'owner';
   const ts = transfersOf(o); const extra = untransferredOf(o).filter(x => o.poNo && ts.length > 0);
   if (!ts.length && !extra.length) return null;
-  return <Section title="Material BSC sends · transfer note" collapsible={false} right={<span className="flex gap-2 items-center"><span className="pill role-materials">Desai</span>{transferOpenOf(o) ? <Pill tone="warn">with Desai</Pill> : <Pill tone="good">sent</Pill>}</span>}>
-    {ts.map(t => <div key={t.id} className="pb-2"><div className="text-[12.5px] pb-1"><span className="mono">{t.no}</span> <span style={faint}>· written {fmtDate(t.on)} when the PO was raised{o.stockCheck?.checkedOn ? `, on the stock Desai confirmed ${fmtDate(o.stockCheck.checkedOn)}` : ''}</span></div><TransferForm o={o} t={t} can={can} /></div>)}
+  return <Section title="Material BSC sends" collapsible={false} right={<span className="flex gap-2 items-center"><span className="pill role-materials">Desai</span>{(() => { const sl = sendListOf(o); return sl.toSend.length ? <Pill tone="warn">{sl.toSend.length} to send</Pill> : <Pill tone="good">all sent</Pill>; })()}</span>}>
+    <MaterialSendList o={o} can={can} />
     {extra.length > 0 && <div className="text-[12.5px] pt-1 flex gap-2 items-center flex-wrap"><span>{extra.length} line{extra.length === 1 ? '' : 's'} BSC still has to send: {extra.map(x => x.l.item).join(', ')}</span>{can && <Button size="sm" variant="primary" onClick={() => newTransfer(o.id)}>Write a transfer note for {extra.length === 1 ? 'it' : 'them'}</Button>}</div>}
   </Section>;
 }
 
 /* Desai's screen (20 Nov 2026): he comes in once, on the PO draft, before the approvers */
 export function Transfers() {
-  const { db } = useApp();
+  const { db, role } = useApp();
   const [params, setParams] = useSearchParams();
   const set = (k: string, v: string | null) => { const n = new URLSearchParams(params); v ? n.set(k, v) : n.delete(k); setParams(n, { replace: true }); };
-  const view = (params.get('view') ?? 'check') as 'check' | 'done' | 'rest';
+  const view = (params.get('view') ?? 'check') as 'check' | 'send' | 'done' | 'rest';
   const [q, setQ] = useState('');
   const nameOf = (id: string | null) => db.vendors.find(v => v.id === id)?.name ?? '—';
   const factoryOf = (o: ProductionOrder) => o.poApproval?.vendorId ?? o.vendorId;
   const open = db.orders.filter(o => o.stockCheck && !o.stockCheck.checkedOn && o.status !== 'Cancelled').sort((a, b) => a.stockCheck!.on.localeCompare(b.stockCheck!.on));
   const done = db.orders.filter(o => o.stockCheck?.checkedOn).sort((a, b) => b.stockCheck!.checkedOn!.localeCompare(a.stockCheck!.checkedOn!));
   const back = db.orders.flatMap(o => o.bom.map((l, idx) => ({ o, l, idx })).filter(x => x.l.restOf));
+  const sendRows = db.orders.filter(o => o.poNo && o.status !== 'Cancelled' && sendListOf(o).toSend.length > 0).sort((a, b) => (a.poDate ?? '').localeCompare(b.poDate ?? ''));
+  const sendOpen = db.orders.find(o => o.id === params.get('send')) ?? null;
   const hit = (o: ProductionOrder) => !q.trim() || `${o.styleName} ${o.poNo ?? ''} ${nameOf(factoryOf(o))}`.toLowerCase().includes(q.trim().toLowerCase());
   const active = db.orders.find(o => o.id === params.get('open')) ?? null;
   const [rec, setRec] = useState<string | null>(null); const recO = db.orders.find(o => o.id === rec) ?? null;
   const val = (o: ProductionOrder) => o.stockCheck!.lines.reduce((a, l) => a + Math.round((o.stockCheck!.checkedOn ? l.sendQty : l.bomQty) * l.rate), 0);
-  return <Page title="Material transfers" lede="When category sends a PO draft for approval it comes here first. Confirm what BSC has for each BOM line BSC supplies, change a vendor, and set who supplies any shortfall; the BOM follows. Then it goes to the approvers, and once approved the PO is mailed to the factory with the invoice for what BSC sends.">
+  return <Page title="Material transfers" lede="When category sends a PO draft for approval it comes here first: confirm what BSC has for each BOM line BSC supplies, change a vendor, and set who supplies any shortfall. Once the PO is raised, every material lands on your list to send; mark each one sent as it leaves, and its invoice is mailed to the factory, the merchandiser, production and finance.">
     <Stats items={[
       { label: 'PO drafts to confirm', value: open.length, tone: open.length ? 'warn' : 'good' },
+      { label: 'Materials to send', value: sendRows.reduce((a, o) => a + sendListOf(o).toSend.length, 0), tone: sendRows.length ? 'warn' : 'good' },
       { label: 'Oldest waiting', value: open.length ? `${Math.max(...open.map(o => daysAgo(o.stockCheck!.on)))} d` : '—', tone: open.some(o => daysAgo(o.stockCheck!.on) > 1) ? 'risk' : undefined },
       { label: 'Shortfalls set', value: back.length },
       { label: 'Invoiced this month', value: fmtMoney(db.orders.reduce((a, o) => a + supplyInvoicesOf(o).filter(i => daysAgo(i.on) <= 30).reduce((x, i) => x + i.amount, 0), 0)) },
     ]} />
-    <div className="pb-3"><Seg value={view} onChange={v => set('view', v === 'check' ? null : v)} options={[{ id: 'check', label: 'To confirm · PO drafts', count: open.length }, { id: 'done', label: 'Confirmed', count: done.length }, { id: 'rest', label: 'Shortfalls', count: back.length }]} /></div>
+    <div className="pb-3"><Seg value={view} onChange={v => set('view', v === 'check' ? null : v)} options={[{ id: 'check', label: 'To confirm · PO drafts', count: open.length }, { id: 'send', label: 'To send · raised POs', count: sendRows.length }, { id: 'done', label: 'Confirmed', count: done.length }, { id: 'rest', label: 'Shortfalls', count: back.length }]} /></div>
     <Card className="mb-3"><div className="px-3 py-2.5 flex items-end gap-3 flex-wrap"><Input value={q} onChange={e => setQ(e.target.value)} placeholder="style, PO or factory" style={{ width: 220 }} /></div></Card>
-    {view === 'rest' ? (back.length === 0 ? <Card><Empty title="No shortfall set." body="When BSC has less than the BOM says, the rest and who supplies it show here." /></Card>
+    {view === 'send' ? (sendRows.filter(hit).length === 0 ? <Card><Empty title="Nothing to send." body="Once a PO is raised, every material BSC supplies lands here until you mark it sent." /></Card>
+      : <Card><table className="t"><thead><tr><th>PO · style</th><th>Factory</th><th>To send</th><th className="num">Value</th><th>PO raised</th></tr></thead>
+        <tbody>{sendRows.filter(hit).map(o => { const sl = sendListOf(o); return <tr key={o.id} className="row" onClick={() => set('send', o.id)}>
+          <td><div className="mono text-[12px]">{o.poNo}</div><div className="font-medium text-[12.5px]">{o.styleName}</div></td><td className="text-[12.5px]">{nameOf(o.vendorId)}</td>
+          <td className="text-[12px]" style={{ whiteSpace: 'normal', maxWidth: 340 }}>{sl.toSend.map(x => `${x.l.item} ${x.l.bomQty} ${x.l.unit}`).join(' · ')}{sl.sent.length ? <div style={faint}>{sl.sent.length} already sent</div> : null}{sl.dropped.length ? <div style={faint}>{sl.dropped.length} no longer to be sent</div> : null}</td>
+          <td className="num">{fmtMoney(sl.toSend.reduce((a, x) => a + Math.round(x.l.bomQty * x.l.rate), 0))}</td>
+          <td className="text-[12px]">{fmtDate(o.poDate)}<div style={{ color: daysAgo(o.poDate!) > 5 ? 'var(--risk)' : 'var(--ink-faint)' }}>{daysAgo(o.poDate!)} d ago</div></td></tr>; })}</tbody></table></Card>)
+    : view === 'rest' ? (back.length === 0 ? <Card><Empty title="No shortfall set." body="When BSC has less than the BOM says, the rest and who supplies it show here." /></Card>
       : <Card><table className="t"><thead><tr><th>Style</th><th>Item</th><th className="num">The rest</th><th>Set</th><th>Who supplies it</th></tr></thead>
         <tbody>{back.filter(x => hit(x.o)).map(({ o, l, idx }) => <tr key={`${o.id}-${idx}`} className="row" onClick={() => setRec(o.id)}>
           <td><div className="mono text-[12px]">{o.poNo ?? 'PO draft'}</div><div className="font-medium text-[12.5px]">{o.styleName}</div></td>
@@ -140,8 +150,42 @@ export function Transfers() {
     <Drawer open={!!active} onClose={() => set('open', null)} title={active ? `PO draft · ${active.styleName}` : ''} subtitle={active && <span>to {nameOf(factoryOf(active))} · <button type="button" className="vlink" onClick={() => setRec(active.id)}>open the record</button></span>}>
       {active && <StockCheckSection o={active} />}
     </Drawer>
+    <Drawer open={!!sendOpen} onClose={() => set('send', null)} title={sendOpen ? `${sendOpen.poNo} · ${sendOpen.styleName}` : ''} subtitle={sendOpen && <span>to {nameOf(sendOpen.vendorId)} · <button type="button" className="vlink" onClick={() => setRec(sendOpen.id)}>open the record</button></span>}>
+      {sendOpen && <Section title="Materials to send" collapsible={false} right={<span className="pill role-materials">Desai</span>}><MaterialSendList o={sendOpen} can={role === 'materials' || role === 'owner'} /></Section>}
+    </Drawer>
     <Drawer open={!!recO} onClose={() => setRec(null)} title={recO?.styleName ?? ''} subtitle={recO && <span>{recO.poNo ?? 'PO draft'}</span>}>
       {recO && <RtwRequirement key={recO.id} o={recO} initial="approval" />}
     </Drawer>
   </Page>;
+}
+
+/* 26 Nov 2026 (discovery): Desai sends what BSC supplies one material at a time. Marking one sent makes its invoice and mails it
+   to the factory, the merchandiser, production and finance, and logs it on the PO. After a PO revision, a line no longer needed
+   is struck through, not to be sent; a changed quantity shows what it was. */
+export function MaterialSendList({ o, can }: { o: ProductionOrder; can: boolean }) {
+  const { db, sendMaterial } = useApp(); const sl = sendListOf(o);
+  const [qty, setQty] = useState<Record<string, string>>({}); const [ship, setShip] = useState<Record<string, string>>({}); const [disp, setDisp] = useState('');
+  if (!sl.rows.length) return <div className="text-[12.5px] py-1" style={faint}>Nothing on this PO is sent by BSC.</div>;
+  const to = materialMailTo(db, o);
+  return <div>
+    <div className="flex gap-4 flex-wrap text-[12.5px] pb-2"><span><b>{sl.toSend.length}</b> <span style={faint}>to send</span></span><span><b>{sl.sent.length}</b> <span style={faint}>sent</span></span>{sl.dropped.length > 0 && <span><b>{sl.dropped.length}</b> <span style={faint}>no longer to be sent · PO revised</span></span>}
+      <span className="ml-auto" style={faint}>each invoice goes to {to.join(', ')}</span></div>
+    <div className="tn-wrap"><table className="t compact tn-t">
+      <thead><tr><th>Material</th><th className="num">To send</th><th>From vendor</th><th className="num">Value</th><th>Status</th></tr></thead>
+      <tbody>{sl.rows.map(({ t, l }) => { const k = `${t.id}-${l.idx}`; const line = o.bom[l.idx]; const gone = !!l.dropped; const done = !!l.sentOn || (!!t.sentOn && !gone);
+        return <tr key={k} className={gone ? 'tn-dropped' : undefined}>
+          <td><div className="font-medium">{l.item}</div><div className="text-[11px]" style={faint}>{line?.kind ?? ''}{line?.hsn ? ` · HSN ${line.hsn}` : ''} · {t.no}</div></td>
+          <td className="num">{l.was != null && !gone ? <><s style={faint}>{l.was}</s> → </> : null}<b>{gone ? l.bomQty : done ? l.sendQty : l.bomQty}</b> {l.unit}{l.was != null && !gone ? <div className="text-[11px]" style={{ color: 'var(--warn)' }}>changed on the revised PO</div> : null}</td>
+          <td className="text-[12px]">{l.vendor ?? line?.vendor ?? '—'}</td>
+          <td className="num">{fmtMoney(Math.round((done ? l.sendQty : l.bomQty) * l.rate))}<div className="text-[11px]" style={faint}>@ {fmtMoney(l.rate)}</div></td>
+          <td>{gone ? <span className="text-[12px]" style={{ color: 'var(--ink-faint)' }}>not to be sent · {l.dropped!.why}</span>
+            : done ? <span className="text-[12px]"><Pill tone="good">sent {fmtDate(l.sentOn ?? t.sentOn!)}</Pill>{l.shipmentNo ? <> · shipment <span className="mono">{l.shipmentNo}</span></> : null}{l.invoiceNo ? <> · invoice <span className="mono">{l.invoiceNo}</span> mailed</> : t.invoiceNo ? <> · invoice <span className="mono">{t.invoiceNo}</span></> : null}</span>
+            : can ? <span className="flex gap-1.5 items-center justify-end"><input className="input tn-in" type="number" min={0} max={l.bomQty} value={qty[k] ?? String(l.bomQty)} onChange={e => setQty(q => ({ ...q, [k]: e.target.value }))} /><span style={faint}>{l.unit}</span>
+                <input className="input tn-ship" value={ship[k] ?? ''} onChange={e => setShip(q => ({ ...q, [k]: e.target.value }))} placeholder="shipment no." style={!(ship[k] ?? '').trim() ? { borderColor: 'var(--risk)' } : undefined} />
+                <Button size="sm" variant="primary" disabled={!(ship[k] ?? '').trim()} onClick={() => sendMaterial(o.id, t.id, l.idx, Number(qty[k] ?? l.bomQty) || 0, disp.trim() || null, (ship[k] ?? '').trim())}>Mark sent</Button></span>
+            : <Pill tone="warn">to send · Desai</Pill>}</td>
+        </tr>; })}</tbody></table></div>
+    {can && sl.toSend.length > 0 && <div className="flex items-end gap-2 flex-wrap pt-2"><div style={{ flex: '1 1 260px' }}><div className="cap" style={{ margin: '0 0 4px' }}>Dispatch · how it goes (optional)</div><Input value={disp} onChange={e => setDisp(e.target.value)} placeholder="by road · BSC tempo · LR 4471" /></div>
+      <span className="text-[12px]" style={faint}>Add the shipment number and mark each material sent as it leaves: its invoice is made and mailed then, and logged under invoices and notes on the PO.</span></div>}
+  </div>;
 }

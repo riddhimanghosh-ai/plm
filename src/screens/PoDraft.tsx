@@ -8,7 +8,7 @@ import { useSearchParams } from 'react-router-dom';
 import { useApp } from '../store';
 import type { ApproverRole, CostReply, ProductionOrder } from '../domain/types';
 import { fmtDate, fmtMoney, TODAY, addDays } from '../domain/engines';
-import { poDraftOf, poTotalsOf, replyFlagsOf, approvalOf, poGroupOf, landsAtOf } from '../domain/rtwPack';
+import { poDraftOf, poTotalsOf, replyFlagsOf, approvalOf, poGroupOf, landsAtOf, termsOf } from '../domain/rtwPack';
 import { Page, Card, Pill, Drawer, Empty, Stats, Input, Select, Button, Field, Seg, MultiFilter, passes } from '../ui';
 import { RtwRequirement } from './RtwRequirement';
 
@@ -36,20 +36,19 @@ export function PoDraft() {
   const view = (params.get('view') ?? 'open') as 'open' | 'sent';
   const nameOf = (id: string) => db.vendors.find(v => v.id === id)?.name ?? id;
   const [by, setBy] = useState<By>('both'); const [state, setState] = useState('all'); const [recFac, setRecFac] = useState<string[]>([]); const [q, setQ] = useState('');
-  const [choice, setChoice] = useState<Record<string, string>>({});   // the factory picked per requirement, when it is not the recommended one
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [preview, setPreview] = useState(false);
   const [needs, setNeeds] = useState('both'); const [due, setDue] = useState(dIn(addDays(TODAY, 3))); const [note, setNote] = useState('');
 
   /* every counter-sourcing query without a PO or a draft with the approvers */
   const all = db.orders.filter(o => !o.poNo && o.status !== 'Cancelled' && !!o.costQuery && (approvalOf(o).state === 'none' || approvalOf(o).state === 'rejected')).map(o => {
-    const cq = o.costQuery!; const rec = recommendOf(o, by); const vendorId = choice[o.id] && cq.replies.some(r => r.vendorId === choice[o.id]) ? choice[o.id] : (rec?.r.vendorId ?? null);
-    const st = !cq.replies.length ? 'waiting' : !o.enigmaProduct ? 'enigma' : !o.sizeBreakup.some(x => x.qty > 0) ? 'sizes' : 'ready';
-    return { o, cq, rec, vendorId, st: st as 'waiting' | 'enigma' | 'sizes' | 'desai' | 'ready' }; });
+    const cq = o.costQuery!; const rec = recommendOf(o, by); const vendorId = o.factoryPick && cq.replies.some(r => r.vendorId === o.factoryPick!.vendorId) ? o.factoryPick.vendorId : null;   // 26 Nov 2026: production selects; category drafts on it
+    const st = !cq.replies.length ? 'waiting' : !o.factoryPick ? 'pick' : !o.enigmaProduct ? 'enigma' : !o.sizeBreakup.some(x => x.qty > 0) ? 'sizes' : 'ready';
+    return { o, cq, rec, vendorId, st: st as 'waiting' | 'pick' | 'enigma' | 'sizes' | 'desai' | 'ready' }; });
   const n = (k: string) => all.filter(x => x.st === k).length;
   const recFacs = [...new Set(all.map(x => x.rec?.r.vendorId).filter(Boolean))] as string[];
   const rows = all.filter(x => state === 'all' || x.st === state).filter(x => passes(recFac, x.rec?.r.vendorId ?? '')).filter(x => !q.trim() || `${x.o.styleName} ${x.cq.factoryIds.map(nameOf).join(' ')}`.toLowerCase().includes(q.trim().toLowerCase()))
-    .sort((a, b) => ['ready', 'desai', 'enigma', 'sizes', 'waiting'].indexOf(a.st) - ['ready', 'desai', 'enigma', 'sizes', 'waiting'].indexOf(b.st));
+    .sort((a, b) => ['ready', 'desai', 'enigma', 'sizes', 'pick', 'waiting'].indexOf(a.st) - ['ready', 'desai', 'enigma', 'sizes', 'pick', 'waiting'].indexOf(b.st));
   const sel = all.filter(x => picked.has(x.o.id) && x.st === 'ready' && x.vendorId);
   /* one PO per factory: the ticked requirements grouped by the factory picked on each */
   const drafts = [...new Set(sel.map(x => x.vendorId!))].map(vid => { const items = sel.filter(x => x.vendorId === vid).map(x => { const r = x.cq.replies.find(y => y.vendorId === vid)!; const doc = poDraftOf(x.o, r.cost, r.lines); return { o: x.o, r, doc, t: poTotalsOf(doc) }; });
@@ -64,6 +63,7 @@ export function PoDraft() {
   return <Page title="Draft a PO" lede="Every counter-sourcing query without a PO, with each factory's reply and the one recommended on price and in-house date. Tick requirements, see the drafted PO, then send it to the HOD and finance.">
     <Stats items={[
       { label: 'Ready for a PO', value: n('ready'), tone: n('ready') ? 'warn' : 'good' },
+      { label: 'Production to select the factory', value: n('pick'), tone: n('pick') ? 'warn' : 'good' },
       { label: 'SKUs to add to Enigma first', value: n('enigma'), tone: n('enigma') ? 'warn' : 'good' },
       { label: 'Waiting on factory replies', value: n('waiting') },
       { label: 'With HOD and finance', value: sentGroups.length },
@@ -92,14 +92,14 @@ export function PoDraft() {
             <td className="text-[12px]" style={{ whiteSpace: 'nowrap' }}><b>{fmtMoney(o.targetCost)}</b>/pc<div style={faint}>in-house {fmtDate(o.targetInhouse)}</div></td>
             <td style={{ whiteSpace: 'normal' }}><div className="po-reps">
               {[...cq.replies].sort((a, b) => a.cost - b.cost).map(r => { const fl = replyFlagsOf(o, r); const isRec = rec?.r.vendorId === r.vendorId; const isOn = vendorId === r.vendorId;
-                return <button key={r.vendorId} type="button" className={`po-rep${isOn ? ' on' : ''}${isRec ? ' rec' : ''}`} disabled={!can} onClick={() => setChoice(c => ({ ...c, [o.id]: r.vendorId }))} title={isRec ? `Recommended: ${rec!.why}` : undefined}>
-                  <span className="po-rep-n">{isRec && <em>★ recommended</em>}{nameOf(r.vendorId)}</span>
+                return <button key={r.vendorId} type="button" className={`po-rep${isOn ? ' on' : ''}${isRec ? ' rec' : ''}`} disabled title={isOn ? `Selected by ${o.factoryPick?.by}${o.factoryPick?.why ? `: ${o.factoryPick.why}` : ''}` : isRec ? `Recommended: ${rec!.why}` : undefined}>
+                  <span className="po-rep-n">{isOn ? <em>✓ selected by production</em> : isRec && <em>★ recommended</em>}{nameOf(r.vendorId)}</span>
                   <span className="po-rep-v"><b style={{ color: fl.costOver > 0 ? 'var(--risk)' : undefined }}>{fmtMoney(r.cost)}</b>{fl.costOver > 0 ? ` +${fmtMoney(fl.costOver)}` : ''} · <span style={{ color: fl.lateDays > 0 ? 'var(--risk)' : 'var(--good)' }}>{fmtDate(fl.inhouseOn)}{fl.lateDays > 0 ? ` · ${fl.lateDays}d late` : ' · on time'}</span></span>
                 </button>; })}
               {waiting.length > 0 && <span className="po-rep-wait">no reply: {waiting.map(nameOf).join(', ')}</span>}
-            </div>{rec && <div className="text-[11px] pt-1" style={faint}>{rec.why}{vendorId !== rec.r.vendorId ? <> · <span style={{ color: 'var(--warn)' }}>you picked {nameOf(vendorId!)}</span> · <button type="button" className="vlink" onClick={() => setChoice(c => { const m = { ...c }; delete m[o.id]; return m; })}>back to the recommended</button></> : null}</div>}</td>
+            </div>{rec && <div className="text-[11px] pt-1" style={faint}>{rec.why}{vendorId && vendorId !== rec.r.vendorId ? <> · <span style={{ color: 'var(--warn)' }}>production selected {nameOf(vendorId)}</span></> : null}</div>}</td>
             <td className="num font-semibold">{t ? fmtMoney(Math.round(t.total)) : '—'}{t && <div className="text-[10.5px] font-normal" style={faint}>incl. GST</div>}</td>
-            <td>{st === 'ready' ? <Pill tone="good">ready · SKUs in Enigma</Pill> : st === 'desai' ? <a href={`#/transfers?view=check&open=${o.id}`} onClick={e => e.stopPropagation()}><Pill tone="warn">stock check with Desai →</Pill></a> : st === 'sizes' ? <button type="button" onClick={() => set('open', `${o.id}:pack`)}><Pill tone="warn">quoted per piece · sizes with Charanjeet →</Pill></button> : st === 'enigma' ? <button type="button" onClick={() => set('open', `${o.id}:launch`)}><Pill tone="warn">add the SKUs to Enigma first →</Pill></button> : <Pill tone="neutral">waiting on replies · due {fmtDate(cq.deadline)}</Pill>}</td>
+            <td>{st === 'pick' ? <Pill tone="warn">production to select the factory</Pill> : st === 'ready' ? <Pill tone="good">ready · SKUs in Enigma</Pill> : st === 'desai' ? <a href={`#/transfers?view=check&open=${o.id}`} onClick={e => e.stopPropagation()}><Pill tone="warn">stock check with Desai →</Pill></a> : st === 'sizes' ? <button type="button" onClick={() => set('open', `${o.id}:pack`)}><Pill tone="warn">quoted per piece · sizes with Charanjeet →</Pill></button> : st === 'enigma' ? <button type="button" onClick={() => set('open', `${o.id}:launch`)}><Pill tone="warn">add the SKUs to Enigma first →</Pill></button> : <Pill tone="neutral">waiting on replies · due {fmtDate(cq.deadline)}</Pill>}</td>
           </tr>; })}</tbody>
       </table></Card>}
     </>}
@@ -125,7 +125,7 @@ export function PoDraft() {
             <div className="po-sheet-meta">
               <div><span>Factory</span><b>{v?.name ?? d.vendorId}</b><i>{v?.location}{v?.region ? ` · ${v.region}` : ''}</i></div>
               <div><span>Deliver to</span><b>{dests.join(' · ')}</b><i>{dests.length > 1 ? 'by style, as below' : ''}</i></div>
-              <div><span>Payment</span><b>{d0.paymentTerms}</b><i>{d0.advancePct ? `${d0.advancePct}% ${d0.advanceWhen}` : 'no advance'}</i></div>
+              <div><span>Payment</span><b>{termsOf(d0).effective}</b>{d0.termsDeviation && <i style={{ color: 'var(--warn)' }}>deviation from {d0.paymentTerms}</i>}<i>{d0.advancePct ? `${d0.advancePct}% ${d0.advanceWhen}` : 'no advance'}</i></div>
               <div><span>Terms</span><b>{d0.priceBasis.split(' · ')[0]} · GST {d0.gstPct}%</b><i>tolerance ±{d0.tolerancePct}% · {d0.aql}</i></div>
             </div>
             <div style={{ overflowX: 'auto' }}><table className="t compact po-sheet-t">

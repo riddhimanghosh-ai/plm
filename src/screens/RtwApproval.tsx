@@ -6,7 +6,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useApp } from '../store';
 import type { ProductionOrder, FabricBy, ApproverRole } from '../domain/types';
 import { fmtDate, fmtMoney, daysAgo } from '../domain/engines';
-import { poGroupOf, poDiffOf, poMailOf, approvalOf, poEditOf, poTotalsOf, replyFlagsOf, similarPricesOf, APPROVER_LABEL } from '../domain/rtwPack';
+import { poGroupOf, poDiffOf, poMailOf, approvalOf, poEditOf, poTotalsOf, replyFlagsOf, similarPricesOf, APPROVER_LABEL, approvalCommercialsOf, termsOf } from '../domain/rtwPack';
 import { Section, Pill, Button, Field, Input, Select, KV, Seg } from '../ui';
 import { ActsBy } from './Who';
 import { PoForm, PoDocView } from './RtwChain';
@@ -40,11 +40,14 @@ export function ApprovalSection({ o, prod, preset, onGo }: { o: ProductionOrder;
   if (!a || redo) {
     if (!prod) return <Section title="PO draft" collapsible={false}><ActsBy role="design" does="drafts the PO on a factory reply and sends it for approval" /></Section>;
     const cur = pick ?? (redo ? { vendorId: a!.vendorId, fabricBy: a!.fabricBy } : null);
+    /* 26 Nov 2026: production selects the factory; category drafts the PO on that one */
+    const fp = o.factoryPick && replies.find(r => r.vendorId === o.factoryPick!.vendorId) ? o.factoryPick : null;
     if (!cur) return <Section title="PO draft" collapsible={false} right={<span className="pill role-design">Category</span>}>
-      <div className="flex gap-2 items-end flex-wrap">
-        <div style={{ flex: '0 1 340px' }}><Field label="Draft the PO on"><Select value={vendorId} onChange={setVendorId} options={replies.map(r => ({ value: r.vendorId, label: `${nameOf(r.vendorId)} · ${fmtMoney(r.cost)}/pc · ${r.leadDays} d` }))} /></Field></div>
-        <Button variant="primary" disabled={!vendorId} onClick={() => setPick({ vendorId, fabricBy: o.pack?.clothBy ?? 'bsc-vendor' })}>Draft the PO →</Button>
-      </div>
+      {!fp ? <div className="text-[12.5px] py-1" style={{ color: 'var(--warn)' }}>Production selects the factory from the replies first; then the PO is drafted on it. <button type="button" className="vlink" onClick={() => onGo?.('query')}>See the replies →</button></div>
+      : <div className="flex gap-3 items-end flex-wrap">
+        <Field label="Draft the PO on · selected by production"><div className="text-[13px] py-1.5"><b>{nameOf(fp.vendorId)}</b> · {fmtMoney(replies.find(r => r.vendorId === fp.vendorId)!.cost)}/pc · {replies.find(r => r.vendorId === fp.vendorId)!.leadDays} d<span className="block text-[11.5px]" style={{ color: 'var(--ink-faint)' }}>{fp.by} · {fmtDate(fp.on)}{fp.why ? ` · ${fp.why}` : ''}</span></div></Field>
+        <Button variant="primary" onClick={() => setPick({ vendorId: fp.vendorId, fabricBy: o.pack?.clothBy ?? 'bsc-vendor' })}>Draft the PO →</Button>
+      </div>}
     </Section>;
     const rp = replies.find(r => r.vendorId === cur.vendorId)!;
     return <Section title="PO draft" collapsible={false} right={<button type="button" className="vlink text-[12px]" onClick={() => onGo?.('query')}>← back to the replies</button>}>
@@ -66,6 +69,15 @@ export function ApprovalSection({ o, prod, preset, onGo }: { o: ProductionOrder;
         <KV k="Sent by" v={a.by} note={`${fmtDate(a.askedOn)} · approve by ${fmtDate(a.deadline)}`} />
         {revision && o.poDoc && <KV k="PO now" v={fmtMoney(Math.round(poTotalsOf(o.poDoc).total))} note={`revision ${o.poDoc.revision ?? 1} · ${poTotalsOf(o.poDoc).pcs} pcs`} />}
       </div>
+      {(() => { const k = approvalCommercialsOf(o); const pc = (x: number) => `${Math.round(x * 100)}%`; const doc = a.doc ?? o.poDoc;
+        return <div className="appr-numbers">
+          <div><span>Manufacturing cost</span><b>{fmtMoney(k.cost)} / pc</b><em>from {k.costFrom}</em></div>
+          <div><span>MRP</span><b>{k.mrp != null ? fmtMoney(k.mrp) : '—'}</b><em>{k.mrpInEnigma ? 'as added to Enigma' : 'by the multiplier · not in Enigma yet'}</em></div>
+          <div className={k.gap != null && k.gap < 0 ? 'bad' : 'ok'}><span>Intake margin</span><b>{k.margin != null ? pc(k.margin) : '—'}</b><em title="(MRP − cost) ÷ MRP; the 60% norm is an example to confirm">(MRP − cost) ÷ MRP · norm {pc(k.norm)}{k.gap != null ? ` · ${k.gap < 0 ? `${Math.round(-k.gap * 100)} points under` : k.gap > 0 ? `${Math.round(k.gap * 100)} points over` : 'at the norm'}` : ''}</em></div>
+          <div className={k.ros == null ? 'bad' : ''}><span>Rate of sale</span><b>{k.ros != null ? `${k.ros} pcs / week` : 'not given'}</b><em>category's expected sale</em></div>
+          {doc && <div className={doc.termsDeviation ? 'warn' : ''}><span>Payment terms</span><b>{termsOf(doc).effective}</b><em>{doc.termsDeviation ? `deviation from ${doc.paymentTerms} · ${doc.termsDeviation.why}` : 'the default'}</em></div>}
+          {doc && (() => { const tt = poTotalsOf(doc); const adv = doc.advancePct ?? 0; return <div className={adv ? 'warn' : ''}><span>Up front</span><b>{adv ? `${fmtMoney(Math.round(tt.total * adv / 100))} · ${adv}%` : 'nothing up front'}</b><em>{adv ? `due ${doc.advanceWhen ?? 'with the PO'} · balance ${fmtMoney(Math.round(tt.total * (100 - adv) / 100))} on the terms` : `all ${fmtMoney(Math.round(tt.total))} on the terms`}</em></div>; })()}
+        </div>; })()}
       {revision && o.poDoc && a.doc && ap.state === 'pending' && (() => { const ch = poDiffOf(o.poDoc!, a.doc!); const t0 = poTotalsOf(o.poDoc!), t1 = poTotalsOf(a.doc!); const dv = t1.total - t0.total;
         return <div className="po-diff">
           <div className="po-diff-h"><b>What changed in this revision</b><span>{ch.length} change{ch.length === 1 ? '' : 's'}</span>
@@ -92,8 +104,8 @@ export function ApprovalSection({ o, prod, preset, onGo }: { o: ProductionOrder;
       {a.needs.map(r => { const d = [...a.decisions].reverse().find(x => x.role === r);
         return <div key={r} className="appr-row">
           <span className={`pill role-${r === 'hod' ? 'owner' : 'finance'}`}>{APPROVER_LABEL[r]}</span>
-          {d ? <span className="text-[12.5px]"><Pill tone={d.approved ? 'good' : 'risk'}>{d.approved ? 'approved' : 'rejected'}</Pill> <span style={soft}>{d.by} · {fmtDate(d.on)}{d.comment ? ` · ${d.comment}` : ''}</span></span>
-            : canDecide(r) ? <span className="flex gap-2 items-center flex-wrap" style={{ flex: 1 }}><Input value={comment} onChange={e => setComment(e.target.value)} placeholder="comment (needed to reject)" style={{ flex: '1 1 200px' }} /><Button size="sm" variant="primary" onClick={() => { decidePoApproval(o.id, r, true, comment.trim() || null); setComment(''); }}>Approve</Button><Button size="sm" disabled={!comment.trim()} onClick={() => { decidePoApproval(o.id, r, false, comment.trim()); setComment(''); }}>Reject</Button></span>
+          {d ? <span className="text-[12.5px]"><Pill tone={d.approved ? 'good' : 'risk'}>{d.approved ? 'approved' : d.rework ? `rework the ${d.rework === 'mrp' ? 'MRP' : 'cost'}` : 'rejected'}</Pill> <span style={soft}>{d.by} · {fmtDate(d.on)}{d.comment ? ` · ${d.comment}` : ''}</span></span>
+            : canDecide(r) ? <span className="flex gap-2 items-center flex-wrap" style={{ flex: 1 }}><Input value={comment} onChange={e => setComment(e.target.value)} placeholder="comment (needed to ask for a rework)" style={{ flex: '1 1 200px' }} /><Button size="sm" variant="primary" onClick={() => { decidePoApproval(o.id, r, true, comment.trim() || null); setComment(''); }}>Approve as is</Button><Button size="sm" disabled={!comment.trim()} onClick={() => { decidePoApproval(o.id, r, false, comment.trim(), 'cost'); setComment(''); }}>Rework cost</Button><Button size="sm" disabled={!comment.trim()} onClick={() => { decidePoApproval(o.id, r, false, comment.trim(), 'mrp'); setComment(''); }}>Rework MRP</Button></span>
             : <span className="text-[12.5px]" style={{ color: ap.late ? 'var(--risk)' : 'var(--warn)' }}>pending{ap.late ? ` · ${daysAgo(a.deadline)}d past the date` : ` · by ${fmtDate(a.deadline)}`}</span>}
         </div>; })}
       {ap.state === 'approved' && o.poNo && <div className="text-[12.5px] pt-2" style={{ color: 'var(--good)' }}>{revision ? 'Revised PO' : o.poNo} mailed to the factory and the merchandiser{o.poMail?.sentOn ? ` on ${fmtDate(o.poMail.sentOn)}` : ''}. <button type="button" className="vlink" onClick={() => onGo?.('po')}>See the PO →</button> · <MailPreviewButton mail={{ ...poMailOf(db, o), ...(o.poMail?.mail ?? {}), to: o.poMail?.to ?? poMailOf(db, o).to, cc: o.poMail?.cc ?? poMailOf(db, o).cc }} sentOn={o.poMail?.sentOn ?? null} /></div>}

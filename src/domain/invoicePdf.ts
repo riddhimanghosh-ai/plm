@@ -5,7 +5,7 @@ import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { BSC_LOGO_PNG } from './logoData';
 import type { Db, ProductionOrder, PoInvoice, PoDoc } from './types';
-import { poVendorsOf, poTotalsOf, rawMaterialsOf, poGroupOf } from './rtwPack';
+import { poVendorsOf, poTotalsOf, rawMaterialsOf, poGroupOf, termsOf } from './rtwPack';
 
 export const SELLER = { name: 'Bombay Shirt Company Pvt. Ltd.', addr: 'Unit 4, Sun Mill Compound, Lower Parel, Mumbai 400013, Maharashtra', gstin: '27AAECB1234F1Z5', state: 'Maharashtra (27)', bank: 'HDFC Bank · A/c 5020 0012 3456 78 · IFSC HDFC0000060' };
 /* GST: the same state as the buyer splits into CGST + SGST; another state is IGST */
@@ -141,7 +141,7 @@ export function poPdfOf(db: Db, o: ProductionOrder, docIn?: PoDoc | null): jsPDF
   pdf.setFont('helvetica', 'normal'); pdf.setFontSize(9); pdf.text(`In words: ${rupeesInWords(t.total)}`, L, y + 4, { maxWidth: R - L });
   autoTable(pdf, { startY: Math.max(y + 18, ty), margin: { left: L, right: 40 }, theme: 'plain', styles: { fontSize: 8.5, cellPadding: 3.5, valign: 'top' }, columnStyles: { 0: { cellWidth: 130, textColor: 110, fontStyle: 'bold' } },
     body: [
-      ['Price basis', d.priceBasis], ['Payment', `${d.advancePct ? `${d.advancePct}% advance${d.advanceWhen ? ` ${d.advanceWhen}` : ''}, then ` : ''}${d.paymentTerms}`],
+      ['Price basis', d.priceBasis], ['Payment', `${d.advancePct ? `${d.advancePct}% advance${d.advanceWhen ? ` ${d.advanceWhen}` : ''}, then ` : ''}${termsOf(d).line}`],
       many ? ['Delivery date', 'By style, as on each line'] : ['Delivery date', `${d.shipBy ? day(d.shipBy) : day(o.targetInhouse)}${d.deliveryBasis ? ` (${d.deliveryBasis === 'in-house' ? 'in-house at the warehouse' : 'ex-factory'})` : ''}`],
       ...(d.goodsExpectedBy ? [['Goods expected by', day(d.goodsExpectedBy)]] : []),
       ...(d.tolerancePct != null ? [['Quantity tolerance', `+/-${d.tolerancePct}%`]] : []), ...(d.aql ? [['AQL', d.aql]] : []), ...(d.lateDeduction ? [['Late delivery', d.lateDeduction]] : []),

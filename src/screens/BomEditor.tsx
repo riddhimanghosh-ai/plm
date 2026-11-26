@@ -45,7 +45,7 @@ export function BomEditor({ lines, onChange, orderQty, editable = true, sourcing
   const short = lines.filter(l => lineStatus(trims, db, l, orderQty).tone === 'risk').length;
   const num = (v: string) => (v === '' ? null : Number(v));
   const faded = (v: string | number | null | undefined) => v == null || v === '' ? <span className="bom-src-empty">sourcing adds</span> : v;
-  const cols = 9 + (sourcingCols ? 3 : 0) + (editable ? 1 : 0);
+  const cols = 10 + (sourcingCols ? 3 : 0) + (editable ? 1 : 0);
   return <div>
     <div className="flex gap-2 flex-wrap pb-2 text-[12px]">
       <Pill tone={notOnMaster ? 'warn' : 'good'}>{notOnMaster ? `${notOnMaster} line${notOnMaster === 1 ? '' : 's'} not on the trims master` : 'every trim is on the master'}</Pill>
@@ -54,7 +54,7 @@ export function BomEditor({ lines, onChange, orderQty, editable = true, sourcing
     </div>
     <div className="bom-sheet"><div className="bom-sheet-title" style={{ borderTop: 0 }}>Bill of materials</div>
     <div style={{ overflowX: 'auto' }}><table className="bom-sheet-t bom-form-t">
-      <thead><tr><th>No.</th><th>Type</th><th>Item</th><th>Description</th><th className="num">Qty / pc</th><th>UOM</th><th className="num">Extra %</th><th className="num">For {orderQty} pcs</th><th>Stock</th>
+      <thead><tr><th>No.</th><th>Type</th><th>Item</th><th>Description</th><th className="num">Qty / pc</th><th>UOM</th><th>HSN</th><th className="num">Extra %</th><th className="num">For {orderQty} pcs</th><th>Stock</th>
         {sourcingCols && <><th>Supplier</th><th>Vendor</th><th className="num">Rate ₹</th></>}{editable && <th></th>}</tr></thead>
       <tbody>{order.map(({ l, i }, n) => { const st = lineStatus(trims, db, l, orderQty); const need = l.qtyPerPc != null ? Math.ceil(l.qtyPerPc * (1 + (l.wastagePct ?? 0) / 100) * orderQty) : null;
         return <tr key={i} className={`k-${l.kind}`}>
@@ -64,6 +64,7 @@ export function BomEditor({ lines, onChange, orderQty, editable = true, sourcing
           <td>{editable ? <input className="bom-cell" value={l.spec ?? ''} placeholder="size, finish, colour" onChange={e => upd(i, { spec: e.target.value || null })} /> : (l.spec ?? '')}</td>
           <td className="num">{editable ? <input className="bom-cell num" type="number" step="0.01" min={0} value={l.qtyPerPc ?? ''} placeholder="—" onChange={e => upd(i, { qtyPerPc: num(e.target.value) })} /> : (l.qtyPerPc ?? '—')}</td>
           <td>{editable ? <input className="bom-cell sm" value={l.unit} onChange={e => upd(i, { unit: e.target.value })} /> : l.unit}</td>
+          <td>{editable ? <input className="bom-cell sm" value={l.hsn ?? ''} placeholder="code" onChange={e => upd(i, { hsn: e.target.value.trim() || null })} style={!l.hsn ? { borderColor: 'var(--risk)' } : undefined} /> : (l.hsn ?? <span style={{ color: 'var(--risk)' }}>to fill</span>)}</td>
           <td className="num">{editable ? <input className="bom-cell num sm" type="number" step="0.5" min={0} value={l.wastagePct ?? ''} placeholder="—" onChange={e => upd(i, { wastagePct: num(e.target.value) })} /> : (l.wastagePct != null ? `${l.wastagePct}%` : '—')}</td>
           <td className="num">{need != null ? `${need.toLocaleString('en-IN')} ${l.unit}` : '—'}</td>
           <td title={st.text}><span className={`bom-stock ${st.tone}`}>{STOCK_SHORT[st.tone] || (l.kind === 'fabric' ? 'cloth' : 'free')}</span>{st.tone === 'warn' && <a className="vlink text-[11px] ml-1" href="#/fabrics?tab=trims">master →</a>}</td>

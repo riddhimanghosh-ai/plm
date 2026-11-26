@@ -6,14 +6,14 @@
 
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
-import type { MarketingDetails, TransferNote, SuppliedBy, PoApproval, ApproverRole, PoDoc, TechPackKey, RequirementPack, CostReply, QcPoint, CutRatioTrigger, PoInvoice, EwayBill, FactoryBuy, FabricBy, MailDraft, PrepStep, PrepEvent, VendorKind, Fabric, ConceptDesign, SourcingMode, ResolutionStep, StockWriteOff, Grn, Attachment, AttachmentKind, Concept, ConceptFabricOption, OptionRequest, OrderSpec, OrderMeasurements, PatternFlags, SheetOptionKey, MeasureKey, Db, RoleId, ProductionOrder, GarmentCategory, FabricQuote, Milestone, Escalation, RtwOption, BomLine, Costing, ThreadKind, ReturnCase, CustomerOrder, StockRequest, Launch, LaunchPiece, CustomerOrderStage, ExtraFabricRequest, OrderTag, SampleRound, QcAudit, Vendor, TrackerConfig, PlanningReview, LaunchDeskStep, LaunchCodeDetails, SampleStage } from './domain/types';
+import type { MarketingDetails, TransferNote, SuppliedBy, PoApproval, ApproverRole, PoDoc, TechPackKey, RequirementPack, CostReply, QcPoint, CutRatioTrigger, PoInvoice, EwayBill, FactoryBuy, FactoryCompliance, FabricBy, MailDraft, PrepStep, PrepEvent, VendorKind, Fabric, ConceptDesign, SourcingMode, ResolutionStep, StockWriteOff, Grn, Attachment, AttachmentKind, Concept, ConceptFabricOption, OptionRequest, OrderSpec, OrderMeasurements, PatternFlags, SheetOptionKey, MeasureKey, Db, RoleId, ProductionOrder, GarmentCategory, FabricQuote, Milestone, Escalation, RtwOption, BomLine, Costing, ThreadKind, ReturnCase, CustomerOrder, StockRequest, Launch, LaunchPiece, CustomerOrderStage, ExtraFabricRequest, OrderTag, SampleRound, QcAudit, Vendor, TrackerConfig, PlanningReview, LaunchDeskStep, LaunchCodeDetails, SampleStage } from './domain/types';
 import { SEED } from './domain/seed';
 import { putFile, deleteFile, clearFiles } from './domain/files';
 import { fmtDate, prepOf, trimCoverageOf, storeInboundOf, sheetEditMode, factoryLoadOf, type StoreInboundKind, buildMilestones, applyTrackerConfig, daysBetween, addDays, iso, TODAY, defaultBom, defaultCosting, parseMentions, defaultLaunchPieces, consumptionFor, defaultMaterials, mintBespokeCode } from './domain/engines';
 const SAMPLE_STAGES: SampleStage[] = ['prototype', 'sample', 'trial'];
 const STAGE_NAME: Record<SampleStage, string> = { prototype: 'Prototype', sample: 'Sampling cycle', trial: 'Trial cycle' };
 import { BOM_MULTI_OPTIONS, RTW_ONLY } from './domain/edition';
-import { poDraftOf, EMPTY_PACK, packReadyOf, costQueryMail, poMailOf, invoiceMailOf, deliveryLocationOf, poTotalsOf, supplyLinesOf, approvalOf, poEditOf, bomOpenOf, transfersOf, untransferredOf, transferMailOf, suppliedByOf } from './domain/rtwPack';
+import { poDraftOf, EMPTY_PACK, packReadyOf, costQueryMail, poMailOf, invoiceMailOf, deliveryLocationOf, poTotalsOf, supplyLinesOf, approvalOf, poEditOf, bomOpenOf, transfersOf, untransferredOf, transferMailOf, suppliedByOf, materialMailTo } from './domain/rtwPack';
 import { CONSUMPTION_DEFAULT, PEOPLE, MERCHANDISERS, QC_POINTS, FABRIC_BY_LABEL, ORDER_STAGE_NEXT, METRES_PER_SHIRT, STORES, SHEET_LABEL, MILESTONES, MILESTONE_OWNER, PRE_PRODUCTION, SHIRT_PRESETS, defaultSpec, defaultMeasurements, defaultPattern } from './domain/reference';
 
 /* `undoAt` is the depth of the stack this toast was raised at: its Undo button
@@ -63,7 +63,7 @@ export interface AppState {
 
   /* planning & design */
   createRequirement(input: Omit<ProductionOrder, 'id' | 'poNo' | 'quotes' | 'vendorId' | 'poDate' | 'finalFob' | 'costingClosure' | 'merchant' | 'jobCardNo' | 'fabricReady' | 'trimsReady' | 'milestones' | 'cutQty' | 'deliveredQty' | 'rejectedQty' | 'receipts' | 'split' | 'status' | 'activity' | 'bom' | 'costing' | 'sampleVendorId' | 'samples' | 'materials' | 'qcAudits' | 'shipheroName' | 'vendorFabricCode' | 'enigmaCode' | 'fabricBlocked' | 'fabricQuotes' | 'fabricVendorId' | 'fabricMetres' | 'sourcing'> & { bom?: BomLine[] }): string;
-  updateRequirement(id: string, patch: Partial<Pick<ProductionOrder, 'orderQty' | 'sizeBreakup' | 'targetInhouse' | 'targetCost' | 'fabricNominated' | 'remarks' | 'fabricBrief' | 'semiStitched' | 'deliverTo'>>): void;
+  updateRequirement(id: string, patch: Partial<Pick<ProductionOrder, 'orderQty' | 'sizeBreakup' | 'targetInhouse' | 'targetCost' | 'rateOfSale' | 'fabricNominated' | 'remarks' | 'fabricBrief' | 'semiStitched' | 'deliverTo'>>): void;
   handToSourcing(id: string): void;
   updateBom(id: string, bom: BomLine[]): void;
   /* RTW before sourcing: the prototype on a stand-in cloth, the shortlist, the tech pack */
@@ -246,7 +246,7 @@ export interface AppState {
   freezeBom(orderId: string): void; reviseBom(orderId: string, why: string): void;
   requestPoEdit(orderId: string, needs: ApproverRole[], reason: string): void;   // Nitin: a raised PO is locked; ask HOD and / or finance for edit access
   grantPoEdit(orderId: string, role: ApproverRole, granted: boolean, comment: string | null): void;   // Nitin: the chosen reply to HOD, finance or both, with an approve-by date
-  decidePoApproval(orderId: string, role: ApproverRole, approved: boolean, comment: string | null): void;
+  decidePoApproval(orderId: string, role: ApproverRole, approved: boolean, comment: string | null, rework?: 'cost' | 'mrp' | null): void;
   addPoPayment(orderId: string, p: { on: string; amount: number; ref: string | null; note: string | null }): void;
   addPoPayments(rows: { poNo: string; on: string; amount: number; ref: string | null; note: string | null }[]): number;   // finance's upload across POs; returns how many matched
   removePoPayment(orderId: string, id: string): void;
@@ -256,7 +256,9 @@ export interface AppState {
   generateSupplyInvoice(orderId: string): void;
   /* 19 Nov 2026: Desai sends what BSC supplies against the transfer note; the invoice is made for what went and mailed with it */
   sendTransfer(orderId: string, transferId: string, lines: { idx: number; sendQty: number; vendor: string | null; rest: SuppliedBy | null; restVendor: string | null; restRate: number | null; remark: string | null }[], dispatch: string | null): void;
+  setBomHsn(orderId: string, idx: number, hsn: string | null): void;   // 26 Nov 2026: the HSN code on a BOM line
   newTransfer(orderId: string): void;
+  sendMaterial(orderId: string, transferId: string, idx: number, qty: number, dispatch: string | null, shipmentNo?: string | null): void;   // 26 Nov 2026: Desai sends one material; its invoice is mailed to the factory, merchandiser, production and finance and logged on the PO
   confirmStockCheck(orderId: string, lines: { idx: number; sendQty: number; vendor: string | null; rest: SuppliedBy | null; restVendor: string | null; restRate: number | null; remark: string | null }[]): void;
   /* planning (Charanjeet): the size-wise quantities, planning's half of the requirement */
   savePlanningSizes(orderId: string, sizes: { size: string; qty: number }[]): void;
@@ -265,6 +267,7 @@ export interface AppState {
   bulkCreateRequirements(rows: { styleName: string; category: GarmentCategory; subCategory: string; colours: string[]; sizeBreakup: { size: string; qty: number }[]; targetCost: number; targetInhouse: string; semiStitched: boolean; fabric: string | null; content: string | null; clothBy: FabricBy }[]): number;
   addPoInvoice(orderId: string, inv: Omit<PoInvoice, 'id' | 'on' | 'by'>): void;   // Nitin: every invoice on the PO, both ways, for reconciliation
   removePoInvoice(orderId: string, id: string): void;
+  pickFactory(orderId: string, vendorId: string, why: string | null): void;   // 26 Nov 2026: production (Nitin) selects the factory from the replies; category drafts the PO on it
   logFactoryBuy(orderId: string, idx: number, patch: Partial<FactoryBuy>): void;   // 25 Nov 2026: merchandiser, for the factory: one BOM line it buys · ordered (its PO, due date) and received
   logFactoryCloth(orderId: string, patch: Partial<NonNullable<ProductionOrder['factoryCloth']>>): void;   // merchandiser: the factory's own fabric PO and receipt; logs the TNA's Fabric PO and Fabric ETA
   receivePoFabric(orderId: string, fabricId: string, metres: number, on?: string | null): void;                 // factory counts a colour in
@@ -336,7 +339,7 @@ export interface AppState {
   receiveRound(factoryId: string, round: { received: string[]; short: string[]; rejected: { id: string; reason: string }[]; vehicle: string; note: string }): void;
   closePlan(planId: string): void;
   addVendor(v: { name: string; kind: VendorKind; location: string; region: string; leadDays: number; moq: number; enigma: NonNullable<Vendor['enigma']> }): string;   // sourcing: a vendor as Enigma's Add Vendor form takes it
-  saveDbVendor(id: string | null, f: { name: string; kind: VendorKind; location: string; region: string; email: string | null; leadDays: number; moq: number; specialising?: GarmentCategory[]; supplies?: string[] }): string;   // the factory and cloth-vendor databases (15 Nov 2026)
+  saveDbVendor(id: string | null, f: { name: string; kind: VendorKind; location: string; region: string; email: string | null; leadDays: number; moq: number; specialising?: GarmentCategory[]; supplies?: string[]; compliance?: FactoryCompliance | null }): string;   // the factory and cloth-vendor databases (15 Nov 2026)
   updateVendor(id: string, patch: Partial<Pick<Vendor, 'tailors' | 'distanceKm' | 'leadDays' | 'moq' | 'dailyTarget' | 'corporate' | 'urgentReserve' | 'mtm' | 'location' | 'region' | 'blockWindowDays' | 'enigma' | 'name' | 'kind'>>): void;
   raiseExtraFabric(input: Pick<ExtraFabricRequest, 'orderId' | 'metres' | 'reason' | 'panel' | 'note'> & Partial<Pick<ExtraFabricRequest, 'material' | 'trimId' | 'qty'>>): void;   // one piece of a bundle, never the whole bundle
   decideExtraFabric(id: string, status: 'approved' | 'declined' | 'sent', reason?: string): void;
@@ -391,6 +394,17 @@ function applyDesai(db: Db, o: ProductionOrder, lines: TransferNote['lines'], re
   return changed;
 }
 /* 20 Nov 2026 (user): when a PO draft is sent for approval it goes to Desai first: the BOM lines BSC supplies, for the pcs on the PO; he confirms or updates them, then the approvers act */
+/* 26 Nov 2026: a revised PO re-reads what BSC still has to send: a line no longer needed is struck through (not to be sent),
+   a changed quantity shows what it was; what is already sent stays as sent */
+function reviseSendList(db: Db, o: ProductionOrder, rev: number) {
+  const pcs = o.poDoc ? poTotalsOf(o.poDoc).pcs : o.orderQty; const at = now();
+  const need = new Map(o.bom.map((l, idx) => ({ l, idx })).filter(({ l }) => suppliedByOf(o, l) === 'bsc' && l.qtyPerPc != null).map(({ l, idx }) => [idx, Math.round(l.qtyPerPc! * pcs * 100) / 100]));
+  (o.transfers ?? []).forEach(t => { if (t.sentOn) return; t.lines.forEach(l => { if (l.sentOn || l.dropped) return; const q = need.get(l.idx) ?? 0;
+    if (!q) l.dropped = { on: at, why: `not needed on revision ${rev} of the PO` };
+    else if (q !== l.bomQty) { l.was = l.bomQty; l.bomQty = q; l.sendQty = q; } }); });
+  makeTransfer(db, o);
+  const gone = (o.transfers ?? []).flatMap(t => t.lines.filter(l => l.dropped?.on === at)); if (gone.length) (o.activity = o.activity ?? []).unshift({ at, who: 'PLM', what: `Revision ${rev}: ${gone.map(l => l.item).join(', ')} no longer to be sent by BSC` });
+}
 function makeStockCheck(o: ProductionOrder, pcsOn?: number) {
   const pcs = pcsOn || o.orderQty || 0;
   const lines = o.bom.map((l, idx) => ({ l, idx })).filter(({ l }) => suppliedByOf(o, l) === 'bsc' && l.qtyPerPc != null).map(({ l, idx }) => { const q = Math.round(l.qtyPerPc! * pcs * 100) / 100;
@@ -414,7 +428,7 @@ function makeTransfer(db: Db, o: ProductionOrder, only?: number[]) {
   o.transfers = open ? (o.transfers ?? []).map(x => x.id === open.id ? t : x) : [...(o.transfers ?? []), t];
   (o.activity = o.activity ?? []).push({ at: new Date(TODAY).toISOString(), who: 'PLM', what: `Transfer note ${t.no} ${open ? 'rewritten' : 'written'} for what BSC sends · ${lines.length} line${lines.length === 1 ? '' : 's'} · with Desai` });
 }
-const SEED_VERSION = 190;
+const SEED_VERSION = 191;
 const now = () => new Date(TODAY.getTime() + (Date.now() - BOOT)).toISOString();
 
 let saveWarned = false;
@@ -491,9 +505,10 @@ const touch = (fn: (db: Db) => void, msg?: string, tone: Toast['tone'] = 'ok') =
       /* the last approval: a new PO is raised and mailed; a revision replaces the PO and the new one is mailed — no send step for production */
       if (!revision) { get().raisePoOnReply(orderId, a.vendorId, a.fabricBy, a.doc, poNo); get().sendPoMail(orderId); }
       else touch(db => { const o = db.orders.find(x => x.id === orderId); if (!o?.poDoc) return; const rev = (o.poDoc.revision ?? 1) + 1; const t = poTotalsOf(a.doc!);
+        o.poHistory = [...(o.poHistory ?? []), { rev: o.poDoc.revision ?? 1, doc: JSON.parse(JSON.stringify(o.poDoc)), from: o.poHistory?.length ? o.poHistory[o.poHistory.length - 1].to : (o.poDate ?? now()), to: now(), by: who(), why: a.note }];   // 26 Nov 2026: the version it replaces, kept and mapped to the new one
         o.poDoc = { ...a.doc!, revision: rev }; o.finalFob = Math.round(t.avgRate * 100) / 100 || o.finalFob; o.orderQty = t.pcs || o.orderQty;
         const logi = a.doc!.charges.find(c => /logistic|freight|transport/i.test(c.label)); o.poCosts = { logistics: logi?.amount ?? null, other: a.doc!.charges.filter(c => c !== logi) };
-        makeSupplyInvoice(db, o); o.poEdit = null; if (o.poMail) { o.poMail.sentOn = now(); o.poMail.mail = null; }
+        reviseSendList(db, o, rev); o.poEdit = null; if (o.poMail) { o.poMail.sentOn = now(); o.poMail.mail = null; }
         log(o, `${o.poNo} revised to revision ${rev} and mailed to the factory and the merchandiser · ${t.pcs} pcs · ₹${Math.round(t.total)}`); },
         'Revised PO approved and mailed to the factory.');
     };
@@ -1506,6 +1521,19 @@ const touch = (fn: (db: Db) => void, msg?: string, tone: Toast['tone'] = 'ok') =
         if (grp.every(x => approvalOf(x).approved)) { let shared: string | null = null; grp.forEach((x, k) => { finishPoApproval(x.id, x.poApproval!, false, a.group ? shared : null); if (k === 0 && a.group) shared = get().db.orders.find(y => y.id === x.id)?.poNo ?? null; }); }
       }
     },
+    sendMaterial(orderId, transferId, idx, qty, dispatch, shipmentNo = null) {
+      touch(db => { const o = db.orders.find(x => x.id === orderId); const t = o?.transfers?.find(x => x.id === transferId); const l = t?.lines.find(x => x.idx === idx); if (!o || !t || !l || l.sentOn || l.dropped) return;
+        const at = now(); const w = who(); const by = PEOPLE.find(p => p.name === w)?.role === 'materials' ? w : 'Desai';
+        l.sendQty = Math.max(0, Math.min(l.bomQty, qty)); l.sentOn = at; l.sentBy = by; l.shipmentNo = shipmentNo;
+        const amount = Math.round(l.sendQty * l.rate); const no = `BSC/INV/${String(4100 + db.orders.reduce((a, x) => a + (x.poInvoices ?? []).filter(i => i.lines).length, 0) + 1)}`; l.invoiceNo = no;
+        const to = materialMailTo(db, o);
+        o.poInvoices = [...(o.poInvoices ?? []), { id: `inv-${Date.now().toString(36)}-${idx}`, doc: 'invoice', direction: 'bsc-to-factory', kind: o.bom[idx]?.kind === 'fabric' ? 'fabric' : 'trim', no, amount, what: `${l.item}: ${l.sendQty} ${l.unit} sent by BSC on ${t.no}${shipmentNo ? ` · shipment ${shipmentNo}` : ''}${dispatch ? ` · ${dispatch}` : ''}`, file: `${no.replace(/\//g, '-')}.pdf`, on: at, by, note: 'mailed when Desai sent it', lines: [{ item: l.item, qty: l.sendQty, unit: l.unit, rate: l.rate, amount }], mailedTo: to, mailedOn: at }];
+        if (o.bom[idx]?.kind === 'fabric' && o.fabricNominated) { o.fabricSupply = o.fabricSupply ?? { boughtOn: null, sentToFactoryOn: null, metresSent: null, receipt: null }; if (!o.fabricSupply.sentToFactoryOn) { o.fabricSupply.sentToFactoryOn = at; o.fabricSupply.metresSent = l.sendQty; } }
+        if (t.lines.every(x => x.sentOn || x.dropped)) { t.sentOn = at; t.by = by; t.dispatch = dispatch; }
+        log(o, `${l.item} sent by Desai · ${l.sendQty} ${l.unit}${shipmentNo ? ` · shipment ${shipmentNo}` : ''} · invoice ${no} ₹${amount} mailed to the factory, merchandiser, production and finance`); },
+        'Sent. The invoice is mailed to the factory, the merchandiser, production and finance, and logged on the PO.');
+    },
+    setBomHsn(orderId, idx, hsn) { touch(db => { const o = db.orders.find(x => x.id === orderId); const l = o?.bom[idx]; if (!o || !l) return; l.hsn = hsn; }); },
     newTransfer(orderId) {
       touch(db => { const o = db.orders.find(x => x.id === orderId); if (!o) return; makeTransfer(db, o); }, 'Transfer note written. It is with Desai.');
     },
@@ -1551,7 +1579,7 @@ const touch = (fn: (db: Db) => void, msg?: string, tone: Toast['tone'] = 'ok') =
         if (!o.materials?.length) o.materials = defaultMaterials(o); if (!o.sampleVendorId) o.sampleVendorId = vendorId;
         const needsHemming = !!o.semiStitched;
         o.poMail = { on: now(), to: [], cc: [], deliveryLocation: o.deliverTo ?? deliveryLocationOf(needsHemming), needsHemming, fabricBy, clothVendorSent: fabricBy !== 'factory' };
-        makeSupplyInvoice(db, o);   // 20 Nov 2026: the invoice for what BSC sends, from the BOM Desai confirmed, goes with the PO mail
+        makeTransfer(db, o);   // 26 Nov 2026: no invoice with the PO mail; what BSC sends goes on Desai's list, and each material's invoice is mailed when he sends it
         const m = poMailOf(db, o); o.poMail.to = m.to; o.poMail.cc = m.cc; o.poMail.sentOn = null;
         /* BSC supplies the cloth: the factory raises no fabric PO, so that block is not needed on this TNA; it still logs the cloth received (Fabric ETA) */
         if (fabricBy === 'bsc') o.milestones.forEach(m => { if (m.key === 'Fabric PO' || m.key === 'Yarn PO') { m.skipped = { on: now(), by: who() }; m.actual = m.plan; } });
@@ -1598,16 +1626,16 @@ const touch = (fn: (db: Db) => void, msg?: string, tone: Toast['tone'] = 'ok') =
         get().db.orders.find(x => x.id === orderId)?.stockCheck ? 'Sent. It goes to Desai first to confirm the BOM, then to the approvers.' : needs.length ? 'Sent for approval. It is raised and mailed by itself once approved.' : 'Approval skipped.');
       if (made && !needs.length && !get().db.orders.find(x => x.id === orderId)?.stockCheck) finishPoApproval(orderId, made as PoApproval, rev);
     },
-    decidePoApproval(orderId, role, approved, comment) {
+    decidePoApproval(orderId, role, approved, comment, rework = null) {
       /* a PO that carries several requirements is approved or rejected once, for all of them */
       const done: { id: string; a: PoApproval; revision: boolean }[] = [];
       touch(db => { const o0 = db.orders.find(x => x.id === orderId); if (!o0?.poApproval || !o0.poApproval.needs.includes(role) || approvalOf(o0).withDesai) return;
         const g = o0.poApproval.group ?? null; const all = g && !o0.poNo ? db.orders.filter(x => x.poApproval?.group === g && !x.poNo) : [o0];
         all.forEach(o => { if (!o.poApproval || !o.poApproval.needs.includes(role)) return;
-          o.poApproval.decisions.push({ role, by: who(), on: now(), approved, comment });
-          log(o, `${role === 'hod' ? 'HOD' : 'Finance'} ${approved ? 'approved' : 'rejected'} the ${o.poNo ? 'revised PO' : all.length > 1 ? `PO · ${all.length} styles on it` : 'PO'}${comment ? ` · ${comment}` : ''}`);
+          o.poApproval.decisions.push({ role, by: who(), on: now(), approved, comment, rework: approved ? null : rework });
+          log(o, `${role === 'hod' ? 'HOD' : 'Finance'} ${approved ? 'approved' : rework ? `asked to rework the ${rework === 'mrp' ? 'MRP' : 'cost'} on` : 'rejected'} the ${o.poNo ? 'revised PO' : all.length > 1 ? `PO · ${all.length} styles on it` : 'PO'}${comment ? ` · ${comment}` : ''}`);
           if (approvalOf(o).approved) done.push({ id: o.id, a: o.poApproval, revision: !!o.poNo }); }); },
-        approved ? 'Approved.' : 'Rejected. Category can change the PO and send it again.', approved ? 'ok' : 'warn');
+        approved ? 'Approved as is.' : rework ? `Sent back to category to rework the ${rework === 'mrp' ? 'MRP' : 'cost'}.` : 'Rejected. Category can change the PO and send it again.', approved ? 'ok' : 'warn');
       let shared: string | null = null;
       done.forEach((d, k) => { finishPoApproval(d.id, d.a, d.revision, d.a.group ? shared : null); if (k === 0 && d.a.group) shared = get().db.orders.find(x => x.id === d.id)?.poNo ?? null; });
     },
@@ -1718,6 +1746,11 @@ const touch = (fn: (db: Db) => void, msg?: string, tone: Toast['tone'] = 'ok') =
         log(o, `${inv.doc === 'debit-note' ? 'Debit note' : inv.doc === 'credit-note' ? 'Credit note' : 'Invoice'} logged on the PO · ${inv.direction === 'bsc-to-factory' ? 'BSC → factory' : 'factory → BSC'} · ${inv.no} · ₹${inv.amount} · ${inv.what}`); }, 'Invoice logged against the PO for reconciliation.');
     },
     removePoInvoice(orderId, id) { touch(db => { const o = db.orders.find(x => x.id === orderId); if (!o) return; o.poInvoices = (o.poInvoices ?? []).filter(x => x.id !== id); }); },
+    pickFactory(orderId, vendorId, why) {
+      touch(db => { const o = db.orders.find(x => x.id === orderId); if (!o || o.poNo || (o.poApproval && approvalOf(o).state !== 'rejected')) return;
+        o.factoryPick = { vendorId, by: who(), on: now(), why }; log(o, `${db.vendors.find(v => v.id === vendorId)?.name ?? vendorId} selected for the PO${why ? ` · ${why}` : ''}`); },
+        'Selected. Category drafts the PO on this factory.');
+    },
     logFactoryBuy(orderId, idx, patch) {
       touch(db => { const o = db.orders.find(x => x.id === orderId); const l = o?.bom[idx]; if (!o || !l) return;
         const was = o.factoryBuys?.[String(idx)] ?? { poNo: null, orderedOn: null, expectedOn: null, receivedOn: null, receivedQty: null, note: null, by: null, on: null };

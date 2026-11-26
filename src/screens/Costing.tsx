@@ -125,7 +125,7 @@ export function BomSheet({ o }: { o: ProductionOrder }) {
     </tbody></table>
     <div className="bom-sheet-title">Bill of materials{fz ? <span>quantities frozen {fmtDate(fz.on)}</span> : <span className="est">quantities are an estimate until frozen</span>}</div>
     <div style={{ overflowX: 'auto' }}><table className="bom-sheet-t">
-      <thead><tr><th>No.</th><th>Item</th><th>Description</th><th>Colour</th><th className="num">Qty</th><th>UOM</th><th className="num">Extra</th><th className="num">Unit price</th><th className="num">Cost</th><th>Supplier</th><th>Remarks</th></tr></thead>
+      <thead><tr><th>No.</th><th>Item</th><th>Description</th><th>Colour</th><th className="num">Qty</th><th>UOM</th><th className="num">Extra</th><th>HSN</th><th className="num">GST</th><th className="num">Unit price</th><th className="num">Cost</th><th>Supplier</th><th>Remarks</th></tr></thead>
       <tbody>{rows.map((r, i) => <tr key={i} className={`k-${r.l.kind}`}>
         <td className="c">{i + 1}</td>
         <td className="b">{r.l.item}</td>
@@ -134,14 +134,16 @@ export function BomSheet({ o }: { o: ProductionOrder }) {
         <td className="num">{r.l.qtyPerPc ?? '—'}</td>
         <td>{r.l.unit}</td>
         <td className="num">{r.extra ? `${r.extra}%` : '—'}</td>
+        <td className="mono" style={r.l.hsn ? undefined : { color: 'var(--risk)' }}>{r.l.hsn ?? 'to fill'}</td>
+        <td className="num">{r.l.gstPct != null ? `${r.l.gstPct}%` : '—'}</td>
         <td className="num">{r.rate != null ? money2(r.rate) : '—'}</td>
         <td className="num">{r.per != null ? money2(r.per) : '—'}</td>
         <td><span className={`sup sup-${r.by}`}>{SUP[r.by]}</span></td>
         <td className="rm">{r.l.restOf ? <span>{r.by === 'factory' ? "factory's own" : (r.vendor ?? '—')}<span className="block text-[10.5px]" style={{ color: 'var(--warn)' }}>rest of {r.l.restOf.note} · set by Desai</span></span> : r.by === 'factory' ? (r.vendor ?? "factory's own") : (r.vendor ?? '—')}</td>
       </tr>)}</tbody>
       <tfoot>
-        <tr><td colSpan={8} className="r">Total material cost per piece</td><td className="num b">{money2(perPc)}</td><td colSpan={2}></td></tr>
-        <tr><td colSpan={8} className="r">For {bc.pcs.toLocaleString('en-IN')} pcs</td><td className="num b">{fmtMoney(Math.round(perPc * bc.pcs))}</td><td colSpan={2} className="rm">BSC {fmtMoney(bc.bsc)} · nominated {fmtMoney(bc.nominated)} · factory {fmtMoney(bc.factory)}</td></tr>
+        <tr><td colSpan={10} className="r">Total material cost per piece</td><td className="num b">{money2(perPc)}</td><td colSpan={2}></td></tr>
+        <tr><td colSpan={10} className="r">For {bc.pcs.toLocaleString('en-IN')} pcs</td><td className="num b">{fmtMoney(Math.round(perPc * bc.pcs))}</td><td colSpan={2} className="rm">BSC {fmtMoney(bc.bsc)} · nominated {fmtMoney(bc.nominated)} · factory {fmtMoney(bc.factory)}</td></tr>
       </tfoot>
     </table></div>
     <div className="bom-sheet-sign"><div><span>Approved by</span><i /></div><div><span>Approved date</span><i /></div></div>

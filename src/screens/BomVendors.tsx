@@ -16,7 +16,7 @@ const faint = { color: 'var(--ink-faint)' } as const;
 const SAMPLE_VENDORS = { fabric: ['Soktas', 'Arvind Mills'], trim: ['Trimco Accessories', 'Movium'], packaging: ['Packwell', 'Trimco Accessories'] } as const;
 
 export function BomVendors({ o, canDesign, canSourcing }: { o: ProductionOrder; canDesign: boolean; canSourcing: boolean }) {
-  const { db, addBomOptions, removeBomOption, pickBomOptions } = useApp(); const store = useAppStore;
+  const { db, addBomOptions, removeBomOption, pickBomOptions, setBomHsn } = useApp(); const store = useAppStore;
   const [addFor, setAddFor] = useState<number | null>(null); const [more, setMore] = useState(false);
   /* each group folds; fabric starts open, a group with a line still open starts open, a finished group starts closed */
   const [fold, setFold] = useState<Record<string, boolean>>({});
@@ -63,7 +63,8 @@ export function BomVendors({ o, canDesign, canSourcing }: { o: ProductionOrder; 
         const pend = rows.filter(x => !legacyOf(x.i) && !x.l.chosen && !x.l.suppliedBy).length; const sub = rows.reduce((a, x) => { const r0 = rateOf(x.i); const q0 = qtyOf(x.i); return a + (r0 != null && q0 != null ? r0 * q0 : 0); }, 0);
         const shut = fold[k] ?? (k !== 'fabric' && pend === 0 && addFor == null);
         return [<tr key={k} className={`grp bomv-grp g-${k}`} onClick={() => setFold(x => ({ ...x, [k]: !shut }))}><td colSpan={10}><span className="flex items-center gap-2"><span className="bomv-car">{shut ? '▸' : '▾'}</span><span className="bomv-dot" aria-hidden /><b>{KIND[k]}</b><span style={faint}>{rows.length} line{rows.length === 1 ? '' : 's'}{sub ? ` · ${fmtMoney(Math.round(sub))}` : ''}</span>{pend > 0 ? <Pill tone="warn">{pend} without a vendor</Pill> : <span style={{ color: 'var(--good)' }}>✓ every line has a vendor</span>}</span></td></tr>, ...(shut ? [] : rows).flatMap(({ l, i }) => { const opts = l.options ?? []; const q = qtyOf(i); const legacy = legacyOf(i); const r = bc.rows[i];
-          const head = (span: number) => <td rowSpan={span} style={{ whiteSpace: 'normal', verticalAlign: 'top' }}><div className="font-medium">{l.item || '—'}</div>{l.spec && <div className="text-[11.5px]" style={faint}>{l.spec}</div>}</td>;
+          const head = (span: number) => <td rowSpan={span} style={{ whiteSpace: 'normal', verticalAlign: 'top' }}><div className="font-medium">{l.item || '—'}</div>{l.spec && <div className="text-[11.5px]" style={faint}>{l.spec}</div>}
+            <div className="text-[11.5px] pt-0.5 flex items-center gap-1" style={faint}>HSN {canSourcing || canDesign ? <input className="input bom-hsn" value={l.hsn ?? ''} placeholder="code" onChange={e => setBomHsn(o.id, i, e.target.value.trim() || null)} style={!l.hsn ? { borderColor: 'var(--risk)' } : undefined} /> : <b style={{ color: l.hsn ? 'var(--ink-soft)' : 'var(--risk)' }}>{l.hsn ?? 'to fill'}</b>}</div></td>;
           const qty = (span: number) => <><td rowSpan={span} className="num c-x" style={{ verticalAlign: 'top' }}>{l.qtyPerPc != null ? `${l.qtyPerPc} ${l.unit}${l.wastagePct ? ` + ${l.wastagePct}%` : ''}` : '—'}</td><td rowSpan={span} className="num" style={{ verticalAlign: 'top' }}>{q != null ? `${q.toLocaleString('en-IN')} ${l.unit}` : '—'}</td></>;
           const adding = addFor === i; const showNone = !opts.length && !legacy && !canSourcing;
           const n = opts.length + (legacy && !opts.length ? 1 : 0) + (showNone ? 1 : 0) + (adding ? 1 : 0) + (canSourcing && !adding && (BOM_MULTI_OPTIONS || (!opts.length && !legacy)) ? 1 : 0);

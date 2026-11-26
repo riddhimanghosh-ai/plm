@@ -2,7 +2,7 @@
    is the five-part requirement complete; which factories to recommend for a cost query; where the
    goods are delivered; which QC point is open on a PO; and the mails PLM composes (the cost query,
    the PO, the invoice to the warehouse). */
-import type { Db, ProductionOrder, QcCheck, QcPoint, RequirementPack, Vendor, CostReply, PoDoc, PoLine, FabricBy, BomLine, TransferNote, MarketingDetails, SuppliedBy, FactoryBuy } from './types';
+import type { Db, ProductionOrder, QcCheck, QcPoint, RequirementPack, Vendor, CostReply, PoDoc, PoLine, FabricBy, BomLine, TransferNote, MarketingDetails, SuppliedBy, FactoryBuy, FactoryCompliance } from './types';
 import { TECH_PACK_ITEMS, QC_POINTS, DELIVERY_LOCATIONS, PEOPLE } from './reference';
 import { fmtDate, daysAgo, addDays, iso, daysBetween, costingOf, receiptOf, netOf, TODAY } from './engines';
 
@@ -119,17 +119,17 @@ export function poMailOf(db: Db, o: ProductionOrder): Mail {
   const vd = `${db.vendors.find(x => x.id === p.fabric.vendorId)?.name ?? '—'}${p.fabric.vendorFabricCode ? ` · ${p.fabric.vendorFabricCode}` : ''}${p.fabric.blockedMetres != null ? ` · ${p.fabric.blockedMetres} m blocked` : ''}`;
   const cloth = pm?.fabricBy === 'bsc' ? `• BSC sends the cloth: ${vd}\n• Sourcing ships it to you. Count it in on arrival.` : pm?.fabricBy === 'bsc-vendor' ? `• Buy the cloth from BSC's vendor: ${vd}\n• Raise your fabric PO on them and share the PO and receipt details. Both are on the TNA.` : '• You source the cloth. Share your fabric PO and receipt details; both are on the TNA.';
   const t = d ? poTotalsOf(d) : null; const invs = supplyInvoicesOf(o); const vs = poVendorsOf(db, o);
-  const order = d && t ? [`• Quantity: ${t.pcs} pcs in ${d.lines.length} colour${d.lines.length === 1 ? '' : 's'}`, ...d.lines.map(l => `    – ${l.colour}: ${l.sizes.reduce((a, x) => a + x.qty, 0)} pcs at ₹${l.rate} / pc`), `• Total: ${money(t.total)} incl. ${d.gstPct}% GST`, `• Basis: ${d.priceBasis}`, `• Payment: ${d.paymentTerms}`].join('\n')
+  const order = d && t ? [`• Quantity: ${t.pcs} pcs in ${d.lines.length} colour${d.lines.length === 1 ? '' : 's'}`, ...d.lines.map(l => `    – ${l.colour}: ${l.sizes.reduce((a, x) => a + x.qty, 0)} pcs at ₹${l.rate} / pc`), `• Total: ${money(t.total)} incl. ${d.gstPct}% GST`, `• Basis: ${d.priceBasis}`, `• Payment: ${termsOf(d).line}`].join('\n')
     : `• Quantity: ${o.orderQty} pcs\n• Rate: ₹${o.finalFob ?? '—'} / pc`;
   const raw = tidy(d?.rawMaterialTerms ?? rawMaterialsOf(db, o).text).split('\n').filter(Boolean).map(x => `• ${x}`).join('\n');
   const att = [`• PO, tech pack, trim card, size break-up and BOM`, `• TNA form: fill the planned date for every step and return it through your merchandiser`,
     ...(vs.length ? [`• Vendor details (PDF): who supplies each material, with address and contact${vs.some(x => x.nominated) ? ', and the vendors you raise your own PO on' : ''}`] : []),
-    ...invs.map(i => `• Our invoice ${i.no} for ${money(i.amount)} for the material BSC sends you, as Desai confirmed it. It comes off what we pay on this PO.`)].join('\n');
+    ...(invs.length || supplyLinesOf(o).length ? ['• BSC sends some materials itself: each one comes with its own invoice when Desai sends it, and comes off what we pay on this PO.'] : [])].join('\n');
   return {
     to: [vendorMail(v)], cc: [merch(db, o)],
     subject: `${o.poNo ?? 'PO'} · ${o.styleName} · ${o.orderQty} pcs · deliver to ${pm?.deliveryLocation ?? '—'}`,
     body: `Dear ${v?.name ?? 'factory'} team,\n\nPlease find our purchase order ${o.poNo ?? ''} for ${o.styleName}.\n\nORDER\n${order}\n\nDELIVERY\n• Deliver to: ${pm?.deliveryLocation ?? '—'}${pm?.needsHemming ? ' (hemming / semi-stitching in-house)' : ''}\n• In-house by: ${fmtDate(o.targetInhouse)}${d?.goodsExpectedBy ? `\n• Goods expected by: ${fmtDate(d.goodsExpectedBy)}` : ''}\n\nCLOTH\n${cloth}\n\nRAW MATERIALS\n${raw}\n\nATTACHED\n${att}\n\nPlease confirm you have received this PO.${SIGN}`,
-    attachments: ['PO', 'Tech pack', 'Trim card', 'Size break-up', 'BOM', 'TNA form · planned dates', ...(vs.length ? ['Vendor details · PDF'] : []), ...invs.map(i => `Invoice ${i.no} · material BSC sends`)],
+    attachments: ['PO', 'Tech pack', 'Trim card', 'Size break-up', 'BOM', 'TNA form · planned dates', ...(vs.length ? ['Vendor details · PDF'] : [])],
   };
 }
 export function invoiceMailOf(db: Db, o: ProductionOrder): Mail {
@@ -171,7 +171,7 @@ export function approvalOf(o: ProductionOrder) {
   /* 20 Nov 2026 (user): a drafted PO goes to Desai first; he confirms or updates the BOM lines BSC supplies, then it moves to the approvers */
   const withDesai = !!o.stockCheck && !o.stockCheck.checkedOn && !rejected;
   return { a, state: (rejected ? 'rejected' : approved && !withDesai ? 'approved' : 'pending') as 'rejected' | 'approved' | 'pending', pending: withDesai ? [] as ('hod' | 'finance')[] : pending, approved: approved && !withDesai, rejected, late, need, withDesai,
-    line: rejected ? `rejected by ${APPROVER_LABEL[rejected.role]}` : withDesai ? `with Desai to confirm the BOM · then ${a.needs.length ? need : 'raised'}` : !a.needs.length ? `approval skipped by ${a.by}` : approved ? `approved by ${need}` : `with ${pending.map(r => APPROVER_LABEL[r]).join(' and ')} · by ${fmtDate(a.deadline)}` };
+    line: rejected ? (rejected.rework ? `${APPROVER_LABEL[rejected.role]} asked to rework the ${rejected.rework === 'mrp' ? 'MRP' : 'cost'}` : `rejected by ${APPROVER_LABEL[rejected.role]}`) : withDesai ? `with Desai to confirm the BOM · then ${a.needs.length ? need : 'raised'}` : !a.needs.length ? `approval skipped by ${a.by}` : approved ? `approved by ${need}` : `with ${pending.map(r => APPROVER_LABEL[r]).join(' and ')} · by ${fmtDate(a.deadline)}` };
 }
 export function poEditOf(o: ProductionOrder) {
   const e = o.poEdit ?? null; if (!e) return { e: null, state: 'none' as const, pending: [] as ('hod' | 'finance')[] };
@@ -273,7 +273,7 @@ export function poLedgerOf(o: ProductionOrder) {
 /* finance's queue: what of a PO is due now and what comes later. The up-front part falls due on its trigger (with the PO,
    cloth in-house, PP sample approved); the balance on the payment terms (N days from receipt, or on dispatch). */
 export function payDueOf(o: ProductionOrder) {
-  const l = poLedgerOf(o); const terms = o.poDoc?.paymentTerms ?? ''; const when = l.advanceWhen ?? 'with the PO';
+  const l = poLedgerOf(o); const terms = o.poDoc ? termsOf(o.poDoc).effective : ''; const when = l.advanceWhen ?? 'with the PO';
   const lastIn = (o.receipts ?? []).map(x => x.at).sort().slice(-1)[0] ?? null;
   const dispatched = (o.dispatches?.[0] ?? o.invoice)?.uploadedOn ?? o.shipping?.shippedOn ?? null;
   const days = Number(/(\d+) days from receipt/.exec(terms)?.[1] ?? NaN);
@@ -438,7 +438,7 @@ export function poDiffOf(old: PoDoc, nu: PoDoc): PoChange[] {
   nu.charges.forEach(c => { const o = old.charges.find(x => x.label === c.label); if (!o) { if (c.amount) out.push({ kind: 'added', area: 'Charge', what: `${c.label} · ${rs(c.amount)}` }); } else if (o.amount !== c.amount) out.push({ kind: 'changed', area: 'Charge', what: c.label, was: rs(o.amount), now: rs(c.amount) }); });
   old.charges.forEach(o => { if (o.amount && !nu.charges.find(x => x.label === o.label)) out.push({ kind: 'removed', area: 'Charge', what: `${o.label} · ${rs(o.amount)}` }); });
   const day = (x?: string | null) => x ? fmtDate(x) : '—';
-  const fields: [string, (d: PoDoc) => string][] = [['GST', d => `${d.gstPct}%`], ['Price basis', d => d.priceBasis], ['Payment', d => `${d.advancePct ? `${d.advancePct}% advance, then ` : ''}${d.paymentTerms}`], ['Delivery date', d => day(d.shipBy)], ['Goods expected by', d => day(d.goodsExpectedBy)],
+  const fields: [string, (d: PoDoc) => string][] = [['GST', d => `${d.gstPct}%`], ['Price basis', d => d.priceBasis], ['Payment', d => `${d.advancePct ? `${d.advancePct}% advance, then ` : ''}${termsOf(d).line}`], ['Delivery date', d => day(d.shipBy)], ['Goods expected by', d => day(d.goodsExpectedBy)],
     ['Tolerance', d => d.tolerancePct != null ? `±${d.tolerancePct}%` : '—'], ['AQL', d => d.aql ?? '—'], ['Late delivery', d => d.lateDeduction ?? '—'], ['Raw material terms', d => d.rawMaterialTerms ?? '—'], ['Notes', d => d.notes ?? '—'],
     ['Cloth issued', d => d.cloth ? `${d.cloth.metresIssued ?? '—'} m · ${d.cloth.wastagePct ?? '—'}% wastage` : '—']];
   fields.forEach(([k, f]) => { const a = f(old), b = f(nu); if (a !== b) out.push({ kind: 'changed', area: 'Terms', what: k, was: a, now: b }); });
@@ -532,4 +532,39 @@ export function itemLinesOf(o: ProductionOrder) {
     const vendor = who === 'factory' ? null : (l.vendor ?? null);
     return { idx, l, who, need, unit: l.unit, state, label, detail, got, on, vendor };
   });
+}
+
+/* ── 26 Nov 2026: the factory's compliance — what is still missing before BSC can pay it ── */
+export const DEFAULT_TERMS_DAYS = 45;
+export const blankCompliance = (): FactoryCompliance => ({ gstin: null, hsn: [], bank: { holder: null, account: null, ifsc: null, bank: null }, msme: { registered: false, udyam: null }, cheque: null, certificates: [], termsDays: DEFAULT_TERMS_DAYS, fabricTerms: null, exceptions: [] });
+export function complianceGapsOf(v: Vendor): string[] {
+  const c = v.compliance; if (!c) return ['GST', 'HSN', 'bank details', 'cancelled cheque'];
+  const out: string[] = [];
+  if (!c.gstin) out.push('GST'); if (!c.hsn.length) out.push('HSN');
+  if (!c.bank.account || !c.bank.ifsc) out.push('bank details'); if (!c.cheque) out.push('cancelled cheque');
+  if (c.msme.registered && !c.msme.udyam) out.push('Udyam number');
+  return out;
+}
+
+/* 26 Nov 2026: the PO's payment terms — the 45-day default, or the deviation when there is one */
+export const DEFAULT_PO_TERMS = `${45} days from receipt at the warehouse`;
+export const termsOf = (d: PoDoc) => ({ base: d.paymentTerms, deviation: d.termsDeviation ?? null, effective: d.termsDeviation?.terms ?? d.paymentTerms,
+  line: d.termsDeviation ? `${d.termsDeviation.terms} (deviation from ${d.paymentTerms}: ${d.termsDeviation.why})` : d.paymentTerms });
+
+/* 26 Nov 2026 (discovery): what HOD and finance see before they approve — the manufacturing cost per piece, the MRP,
+   the intake margin against the category's norm, and the category's rate of sale */
+/* margin = (MRP − cost) ÷ MRP; the norm is 60%, an example from the call, still to be confirmed per category */
+export const MARGIN_NORM: Record<string, number> = { 'RTW CMT shirts': 0.6, 'RTW FOB shirts': 0.6, 'Bottoms / Knitwear / Jackets': 0.6 };
+export function approvalCommercialsOf(o: ProductionOrder) {
+  const dc = directCostOf(o); const mrp = o.enigmaProduct?.mrp ?? dc.mrpBy ?? null; const cost = Math.round(dc.total);
+  const margin = mrp ? (mrp - cost) / mrp : null; const norm = MARGIN_NORM[o.category] ?? 0.6;
+  return { cost, costFrom: dc.fobFrom, mrp, mrpInEnigma: !!o.enigmaProduct, margin, norm, gap: margin != null ? margin - norm : null, ros: o.rateOfSale ?? null };
+}
+
+/* 26 Nov 2026: who gets the invoice when Desai sends a material: the factory, its merchandiser, production and finance */
+export const materialMailTo = (db: Db, o: ProductionOrder) => [vendorMail(db.vendors.find(x => x.id === o.vendorId)), merch(db, o), 'nitin@bombayshirts.com', 'finance@bombayshirts.com'];
+/* what is still to be sent, sent, or no longer to be sent (a revised PO) */
+export function sendListOf(o: ProductionOrder) {
+  const rows = transfersOf(o).flatMap(t => t.lines.map(l => ({ t, l })));
+  return { rows, toSend: rows.filter(x => !x.l.sentOn && !x.l.dropped && !x.t.sentOn), sent: rows.filter(x => x.l.sentOn || (x.t.sentOn && !x.l.dropped && x.l.sendQty > 0)), dropped: rows.filter(x => x.l.dropped) };
 }

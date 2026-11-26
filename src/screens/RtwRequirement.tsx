@@ -85,7 +85,7 @@ export function RtwRequirement({ o, initial, scope }: { o: ProductionOrder; init
   const [apPreset, setApPreset] = useState<{ vendorId: string; fabricBy: FabricBy } | null>(null);
 
   /* the order's numbers, editable by category until it is sent */
-  const [qty, setQty] = useState(String(o.orderQty)); const [target, setTarget] = useState(dateInput(o.targetInhouse)); const [cost, setCost] = useState(String(o.targetCost)); const [semi, setSemi] = useState(!!o.semiStitched);
+  const [qty, setQty] = useState(String(o.orderQty)); const [target, setTarget] = useState(dateInput(o.targetInhouse)); const [cost, setCost] = useState(String(o.targetCost)); const [ros, setRos] = useState(o.rateOfSale != null ? String(o.rateOfSale) : ''); const [semi, setSemi] = useState(!!o.semiStitched);
 
   const mine = !!next?.act && next.act === role;
   const onTracker = typeof location !== 'undefined' && location.hash.startsWith('#/tracker');
@@ -137,21 +137,23 @@ export function RtwRequirement({ o, initial, scope }: { o: ProductionOrder; init
           </div>; })()}
         <StepBlocks stepKey={open} prefer={open === 'tna' ? 'The TNA' : undefined} className={view === 'blocks' ? 'rtw-blocks' : undefined}>
     {at('pack') && scoped !== 'sourcing' && <div className="rtw-full pb-3"><Section title="The ask" collapsible={false} right={<span className="pill role-design">Category</span>}>
-      {editable ? <div className="grid gap-2.5 py-1" style={{ gridTemplateColumns: 'repeat(3,1fr)' }}>
+      {editable ? <div className="grid gap-2.5 py-1" style={{ gridTemplateColumns: 'repeat(4,1fr)' }}>
         <Field label="Order qty"><Input type="number" value={qty} onChange={e => setQty(e.target.value)} /></Field>
         <Field label="Target in-house"><Input type="date" value={target} onChange={e => setTarget(e.target.value)} /></Field>
         <Field label="Target cost / pc"><Input type="number" value={cost} onChange={e => setCost(e.target.value)} /></Field>
+        <Field label={ros ? 'Rate of sale · pcs a week' : 'Rate of sale · pcs a week · to fill'} hint="the category's expected sale; HOD and finance see it at approval"><Input type="number" min={0} value={ros} onChange={e => setRos(e.target.value)} placeholder="e.g. 18" style={!ros ? { borderColor: 'var(--risk)', background: 'color-mix(in srgb, var(--risk) 5%, #fff)' } : undefined} /></Field>
       </div> : <>
         <KV k="Order qty" v={`${o.orderQty} pcs`} />
         <KV k="Target in-house" v={fmtDate(o.targetInhouse)} note={daysAgo(o.targetInhouse) > 0 ? `${daysAgo(o.targetInhouse)} days ago` : daysAgo(o.targetInhouse) === 0 ? 'today' : `in ${-daysAgo(o.targetInhouse)} days`} />
         <KV k="Target cost" v={fmtMoney(o.targetCost)} note="per piece" />
+        <KV k="Rate of sale" v={o.rateOfSale != null ? `${o.rateOfSale} pcs a week` : <span style={{ color: 'var(--risk)' }}>to fill</span>} note="category's expected sale" />
       </>}
       <KV k="Style" v={o.styleName} note={`${o.category} · ${o.subCategory}${o.fit ? ` · ${o.fit}` : ''}${o.program ? ` · ${o.program}` : ''}`} />
       <KV k="Came from" v={<Pill tone={o.source === 'auto-po' ? 'info' : o.source === 'planning' ? 'warn' : 'neutral'}>{SOURCE_LABEL[o.source ?? 'design']}</Pill>} note={o.source === 'planning' ? 'a reorder from the planning review' : undefined} />
       <KV k="Raised" v={fmtDate(raised?.at ?? o.styleHandover)} note={raised?.who ?? undefined} />
       {editable ? <div className="kv"><span className="k">Semi-stitched?</span><span className="v"><label className="flex items-center gap-1.5 text-[12.5px]"><input type="checkbox" checked={semi} onChange={e => setSemi(e.target.checked)} /> hemming in-house → delivers to Vasai; else the 3PL warehouse</label></span></div>
         : <KV k="Delivers to" v={o.deliverTo ?? (o.semiStitched ? 'Vasai · in-house' : '3PL warehouse')} note={o.semiStitched ? 'semi-stitched product · hemming in-house' : 'not semi-stitched'} />}
-      {editable && <div className="pt-2"><Button size="sm" variant="primary" onClick={() => updateRequirement(o.id, { orderQty: Number(qty), targetInhouse: fromDateInput(target) ?? o.targetInhouse, targetCost: Number(cost), semiStitched: semi })}>Save</Button></div>}
+      {editable && <div className="pt-2"><Button size="sm" variant="primary" onClick={() => updateRequirement(o.id, { orderQty: Number(qty), targetInhouse: fromDateInput(target) ?? o.targetInhouse, targetCost: Number(cost), rateOfSale: ros === '' ? null : Number(ros), semiStitched: semi })}>Save</Button></div>}
     </Section></div>}
 
     {at('pack') && <div className="rtw-full"><PackSection o={o} design={design && scoped !== 'sourcing'} sourcing={sourcing} only={scoped === 'sourcing' ? 'bom' : undefined} /></div>}

@@ -9,7 +9,7 @@ import { useApp } from '../store';
 import type { ProductionOrder, QcPoint, RequirementPack, TechPackKey, PoInvoice, FabricBy, PoDoc, PoLine, ApproverRole } from '../domain/types';
 import { fmtDate, daysAgo, receiptOf, fmtMoney, costingOf, netOf } from '../domain/engines';
 import { TECH_PACK_ITEMS, QC_POINTS, FABRIC_BY_LABEL, RTW_SIZES } from '../domain/reference';
-import { draftFromBrief, packOf, packReadyOf, recommendFactories, needsHemmingOf, deliveryLocationOf, qcPointsOf, costQueryMail, poMailOf, invoiceMailOf, vendorMail, replyFlagsOf, targetReviseOpenOf, poFabricsOf, poDraftOf, poTotalsOf, QUERY_FILES, supplyInvoicesOf, packedPcsOf, packingFileOf, dispatchesOf, sentPcsOf, orderedBySizeOf, isCmt, taxCodeOf, AQL_LEVELS, clothNeedOf, approvalOf, poLedgerOf, supplyLinesOf, rawMaterialsOf, type Mail, bomOpenOf, poVendorsOf, directCostOf, rtwCogsOf, poGroupOf, countedBy3plOf, landsAtOf } from '../domain/rtwPack';
+import { draftFromBrief, packOf, packReadyOf, recommendFactories, needsHemmingOf, deliveryLocationOf, qcPointsOf, costQueryMail, poMailOf, invoiceMailOf, vendorMail, replyFlagsOf, targetReviseOpenOf, poFabricsOf, poDraftOf, poTotalsOf, poDiffOf, QUERY_FILES, supplyInvoicesOf, packedPcsOf, packingFileOf, dispatchesOf, sentPcsOf, termsOf, orderedBySizeOf, isCmt, taxCodeOf, AQL_LEVELS, clothNeedOf, approvalOf, poLedgerOf, supplyLinesOf, rawMaterialsOf, type Mail, bomOpenOf, poVendorsOf, directCostOf, rtwCogsOf, poGroupOf, countedBy3plOf, landsAtOf } from '../domain/rtwPack';
 import { Section, Pill, Button, KV, Field, Input, Select, fromDateInput, dateInput, useFlagEmpty } from '../ui';
 import { VendorLink } from './Vendors';
 import { ActsBy } from './Who';
@@ -158,7 +158,7 @@ export function PackSection({ o, design, sourcing, only }: { o: ProductionOrder;
 
 /* ── 2. the cost query: factories from the database, a deadline, the mail, the replies ── */
 export function CostQuerySection({ o, prod, merchant, design, onDraftPo, onAskApproval, onGo }: { o: ProductionOrder; prod: boolean; merchant: boolean; design: boolean; onDraftPo?: (vendorId: string, fabricBy: FabricBy) => void; onAskApproval?: (vendorId: string, fabricBy: FabricBy) => void; onGo?: (step: string) => void }) {
-  const { db, sendCostQuery, replyCostQuery, raisePoOnReply, reviseTarget } = useApp();
+  const { db, sendCostQuery, replyCostQuery, raisePoOnReply, reviseTarget, pickFactory } = useApp();
   const tr = targetReviseOpenOf(o);
   const [revField, setRevField] = useState<'targetInhouse' | 'targetCost'>('targetInhouse'); const [revTo, setRevTo] = useState(''); const [revWhy, setRevWhy] = useState('');
   const cq = o.costQuery ?? null; const rec = recommendFactories(db, o);
@@ -230,11 +230,14 @@ export function CostQuerySection({ o, prod, merchant, design, onDraftPo, onAskAp
     <div className="dv2-card">
       <div className="dv2-card-h"><h3>Factory replies</h3><span>our target {fmtMoney(o.targetCost)} · {fmtDate(o.targetInhouse)} is not shared with factories{revs.length ? ` · revised ${revs.length}×` : ''}</span></div>
       {cq.factoryIds.map(id => { const r = cq.replies.find(x => x.vendorId === id); const v = db.vendors.find(x => x.id === id); const chosen = o.vendorId === id && !!o.poNo; const fl = r ? replyFlagsOf(o, r) : null;
+        const pick = o.factoryPick ?? null; const picked = pick?.vendorId === id; const canPick = prod && !o.poNo && (!o.poApproval || approvalOf(o).state === 'rejected');
         const action = chosen ? <Pill tone="good">PO {o.poNo}</Pill>
           : o.poNo ? null
+          : r && !pick ? (canPick ? <Button size="sm" variant="primary" onClick={() => pickFactory(o.id, id, [fl!.costOver > 0 ? `+₹${fl!.costOver} over target` : 'within target cost', fl!.lateDays > 0 ? `${fl!.lateDays} d late` : 'in-house on time'].join(', '))}>Select this factory</Button> : <span className="text-[12px]" style={faint}>production selects the factory</span>)
+          : r && !picked ? (canPick ? <button type="button" className="vlink text-[12px]" onClick={() => pickFactory(o.id, id, 'changed by production')}>select this instead</button> : null)
           : r ? (() => { const ap = approvalOf(o);
             if (!o.enigmaProduct) return <button type="button" className="vlink text-[12.5px]" title="the PO cannot be drafted before the SKUs are in Enigma" onClick={() => onGo?.('launch')}>add the SKUs to Enigma first →</button>;
-            if (ap.state === 'none') return design ? <Button size="sm" variant="primary" onClick={() => onAskApproval?.(id, fabBy)}>Draft the PO on this</Button> : <span className="text-[12px]" style={faint}>category drafts the PO</span>;
+            if (ap.state === 'none') return <span className="flex flex-col items-end gap-1"><Pill tone="good">selected by {pick!.by}</Pill>{design ? <Button size="sm" variant="primary" onClick={() => onAskApproval?.(id, fabBy)}>Draft the PO on this</Button> : <span className="text-[12px]" style={faint}>category drafts the PO</span>}</span>;
             if (ap.a!.vendorId !== id) return ap.state === 'rejected' && design ? <button type="button" className="vlink text-[12.5px]" onClick={() => onAskApproval?.(id, fabBy)}>draft the PO on this instead</button> : null;
             return <button type="button" onClick={() => onGo?.('approval')}><Pill tone={ap.state === 'rejected' || ap.late ? 'risk' : ap.state === 'approved' ? 'good' : 'warn'}>{ap.line}</Pill></button>; })()
           : <button type="button" className="vlink text-[12.5px]" onClick={() => setQuoteFor(id)}>open the quote form ↗</button>;
@@ -390,7 +393,9 @@ export function PoForm({ o, vendorId, rate, fabricBy, onCancel, onRaise, initial
         return { ...x, priceBasis: val, gstPct: 5, lines: x.lines.map(l => ({ ...l, hsn: code })), cloth: cmt ? (x.cloth ?? { metresIssued: o.fabricMetres ?? null, consumptionPerPc: cons, wastagePct: 3, leftover: 'Returned to BSC with the goods' }) : null }; })} options={['CMT · BSC supplies the cloth', "FOB · cloth from BSC's vendor, bought by the factory", 'FOB · cloth and trims by the factory'].map(x => ({ value: x, label: x }))} /></Field>
       <Field label="Paid up front %"><Select value={String(d.advancePct ?? 0)} onChange={val => setD(x => ({ ...x, advancePct: Number(val) }))} options={[0, 25, 30, 50].map(n => ({ value: String(n), label: n ? `${n}% up front` : 'nothing up front' }))} /></Field>
       {(d.advancePct ?? 0) > 0 && <Field label="Up-front payment due"><Select value={d.advanceWhen ?? 'with the PO'} onChange={val => setD(x => ({ ...x, advanceWhen: val }))} options={['with the PO', 'when the cloth is in-house', 'on PP sample approval'].map(x => ({ value: x, label: x }))} /></Field>}
-      <Field label={(d.advancePct ?? 0) > 0 ? 'Balance payment' : 'Payment terms'}><Select value={d.paymentTerms} onChange={val => setD(x => ({ ...x, paymentTerms: val }))} options={PAYMENT_TERMS.map(x => ({ value: x, label: x }))} /></Field>
+      <Field label={(d.advancePct ?? 0) > 0 ? 'Balance payment · default' : 'Payment terms · default'} hint="the factory's terms from the database; change them with a deviation"><div className="text-[12.5px] py-2 font-medium" style={d.termsDeviation ? { textDecoration: 'line-through', color: 'var(--ink-faint)' } : undefined}>{d.paymentTerms}</div></Field>
+      <Field label="Deviation · optional" hint={d.termsDeviation ? 'the approvers see the deviation and why' : 'only when the factory gets different terms'}><Select value={d.termsDeviation?.terms ?? ''} onChange={val => setD(x => ({ ...x, termsDeviation: val ? { terms: val, why: x.termsDeviation?.why ?? '' } : null }))} options={[{ value: '', label: 'none · default terms' }, ...PAYMENT_TERMS.filter(t => t !== d.paymentTerms).map(t => ({ value: t, label: t }))]} /></Field>
+      {d.termsDeviation && <Field label="Why the deviation"><Input value={d.termsDeviation.why} onChange={e => setD(x => ({ ...x, termsDeviation: x.termsDeviation ? { ...x.termsDeviation, why: e.target.value } : null }))} placeholder="e.g. new factory, asked for 30 days; agreed by Parag" style={!d.termsDeviation.why.trim() ? { borderColor: 'var(--risk)' } : undefined} /></Field>}
       <Field label={isCmt(d) ? 'SAC · job work' : 'HSN · garment'} hint={isCmt(d) ? 'CMT is a stitching service' : 'by what the garment is'}><Input value={d.lines[0]?.hsn ?? ''} onChange={e => setD(x => ({ ...x, lines: x.lines.map(l => ({ ...l, hsn: e.target.value })) }))} /></Field>
       <Field label="GST" hint="to confirm with accounts"><Select value={String(d.gstPct)} onChange={val => setD(x => ({ ...x, gstPct: Number(val) }))} options={[5, 12, 18].map(n => ({ value: String(n), label: `${n}%` }))} /></Field>
       <Field label="Delivery date means"><Select value={d.deliveryBasis ?? 'in-house'} onChange={val => setD(x => ({ ...x, deliveryBasis: val as 'ex-factory' | 'in-house' }))} options={[{ value: 'in-house', label: 'in-house at the warehouse' }, { value: 'ex-factory', label: 'leaves the factory' }]} /></Field>
@@ -463,7 +468,7 @@ export function PoDocView({ o, doc }: { o: ProductionOrder; doc?: PoDoc | null }
   const qtyOf = (l: PoLine) => l.sizes.reduce((a, x) => a + (x.qty || 0), 0);
   return <div className="po-doc my-2">
     {(() => { const terms: [string, React.ReactNode][] = [
-        ['Price basis', d.priceBasis], ['Payment', `${(d.advancePct ?? 0) > 0 ? `${d.advancePct}% ${d.advanceWhen ?? 'up front'}, balance ` : ''}${d.paymentTerms}`],
+        ['Price basis', d.priceBasis], ['Payment', `${(d.advancePct ?? 0) > 0 ? `${d.advancePct}% ${d.advanceWhen ?? 'up front'}, balance ` : ''}${termsOf(d).line}`],
         ['Delivery date', `${fmtDate(d.shipBy)} · ${d.deliveryBasis === 'ex-factory' ? 'leaves the factory' : 'in-house at the warehouse'}`], ...(d.goodsExpectedBy ? [['Goods expected by', fmtDate(d.goodsExpectedBy)] as [string, React.ReactNode]] : []),
         [`GST${d.lines[0]?.hsn ? ` · ${isCmt(d) ? 'SAC' : 'HSN'}` : ''}`, `${d.gstPct}%${d.lines[0]?.hsn ? ` · ${d.lines[0].hsn}` : ''}`], ...(d.revision ? [['Revision', String(d.revision)] as [string, React.ReactNode]] : []),
         ...(d.tolerancePct != null ? [['Tolerance', `±${d.tolerancePct}%`] as [string, React.ReactNode]] : []), ...(d.aql ? [['AQL', d.aql] as [string, React.ReactNode]] : []),
@@ -494,15 +499,14 @@ const ATT_WHAT: Record<string, string> = { 'PO': 'the order: lines, rates, GST, 
 function PoAttachments({ o }: { o: ProductionOrder }) {
   const { db } = useApp(); const [view, setView] = useState<PoInvoice | null>(null); const [poPdf, setPoPdf] = useState(false);
   const invs = supplyInvoicesOf(o); const files = poMailOf(db, o).attachments.filter(a => !a.startsWith('Invoice ') && !a.startsWith('Vendor details')); const vs = poVendorsOf(db, o);
-  const n = files.length + invs.length + (vs.length ? 1 : 0);
+  const n = files.length + (vs.length ? 1 : 0);
   return <div>
     <div className="cap" style={{ margin: '0 0 6px' }}>{n} files on the PO mail</div>
     <table className="t compact sum-t att-t"><colgroup><col style={{ width: 44 }} /><col style={{ width: 190 }} /><col /><col style={{ width: 116 }} /></colgroup><thead><tr><th>#</th><th>File</th><th>What it is</th><th className="num"></th></tr></thead>
       <tbody>
         {files.map((f, k) => <tr key={f}><td className="mono" style={faint}>{String(k + 1).padStart(2, '0')}</td><td className="font-medium">{f.replace(/ · .*$/, '')}</td><td style={soft}>{ATT_WHAT[f] ?? ''}</td><td className="num">{f === 'PO' && o.poDoc ? <Button size="sm" onClick={() => setPoPdf(true)}>View PDF</Button> : <span style={faint}>{/size break|bom/i.test(f) ? 'XLSX' : 'PDF'}</span>}</td></tr>)}
         {vs.length > 0 && <tr><td className="mono" style={faint}>{String(files.length + 1).padStart(2, '0')}</td><td className="font-medium">Vendor details</td><td style={soft}>{vs.length} vendor{vs.length === 1 ? '' : 's'} · {vs.map(v => `${v.name}: ${v.supplies}`).join(' · ')}</td><td className="num"><Button size="sm" onClick={() => downloadVendorsPdf(db, o)}>↓ PDF</Button></td></tr>}
-        {invs.map((iv, k) => <tr key={iv.id}><td className="mono" style={faint}>{String(files.length + (vs.length ? 1 : 0) + k + 1).padStart(2, '0')}</td><td className="font-medium">Invoice {iv.no}</td><td style={soft}>material BSC sends, as Desai confirmed it · <b style={{ color: 'var(--ink)' }}>{fmtMoney(iv.amount)}</b> · comes off what we pay</td><td className="num"><Button size="sm" onClick={() => setView(iv)}>View</Button></td></tr>)}
-        {!invs.length && <tr><td></td><td colSpan={3} style={faint}>{supplyLinesOf(o).length ? 'Invoice for what BSC sends · made when the PO is raised, from the BOM Desai confirmed' : 'No invoice · nothing on this PO is sent by BSC'}</td></tr>}
+        {supplyLinesOf(o).length > 0 && <tr><td></td><td colSpan={3} style={faint}>BSC's material invoices are not in the PO mail: Desai sends each material on its own, and its invoice is mailed then.</td></tr>}
       </tbody></table>
     {view && <InvoicePreview o={o} inv={view} onClose={() => setView(null)} />}
     {poPdf && <PdfPreview name={poPdfName(o)} make={() => poPdfOf(db, o)} onClose={() => setPoPdf(false)} />}
@@ -534,7 +538,7 @@ export function PoSection({ o }: { o: ProductionOrder }) {
     {(() => { const fv = db.vendors.find(v => v.id === p.fabric.vendorId)?.name ?? '—'; const t = o.poDoc ? poTotalsOf(o.poDoc) : null;
       return <table className="t compact sum-t kv"><tbody>
         <tr><th>Factory</th><td><VendorLink id={o.vendorId} /></td><td style={soft}>{rp ? `${rp.leadDays} days quoted` : ''}</td></tr>
-        <tr><th>Order</th><td><b>{t ? `${t.pcs} pcs · ${fmtMoney(Math.round(t.total))}` : `${o.orderQty} × ${fmtMoney(o.finalFob ?? o.targetCost)}`}</b></td><td style={soft}>{o.poDoc ? `${o.poDoc.lines.length} colour${o.poDoc.lines.length === 1 ? '' : 's'} · incl. ${o.poDoc.gstPct}% GST · ${o.poDoc.paymentTerms}` : fmtMoney((o.finalFob ?? o.targetCost) * o.orderQty)}</td></tr>
+        <tr><th>Order</th><td><b>{t ? `${t.pcs} pcs · ${fmtMoney(Math.round(t.total))}` : `${o.orderQty} × ${fmtMoney(o.finalFob ?? o.targetCost)}`}</b></td><td style={soft}>{o.poDoc ? `${o.poDoc.lines.length} colour${o.poDoc.lines.length === 1 ? '' : 's'} · incl. ${o.poDoc.gstPct}% GST · ${termsOf(o.poDoc).line}` : fmtMoney((o.finalFob ?? o.targetCost) * o.orderQty)}</td></tr>
         {(() => { const g = poGroupOf(db, o); return g.many ? <tr><th>On this PO</th><td><b>{g.rows.length} styles</b> · {g.pcs.toLocaleString('en-IN')} pcs</td><td style={soft}>{g.rows.filter(x => x.o.id !== o.id).map(x => x.o.styleName).join(' · ')}</td></tr> : null; })()}
         <tr><th>Deliver to</th><td><b>{pm?.deliveryLocation ?? '—'}</b> by {fmtDate(o.targetInhouse)}</td><td style={soft}>{pm?.needsHemming ? 'semi-stitched · hemming in-house, so Vasai' : 'nothing to hem, so the 3PL warehouse'}</td></tr>
         <tr><th>Cloth</th><td>{FABRIC_BY_LABEL[pm?.fabricBy ?? 'factory']}</td><td style={soft}>{pm?.fabricBy === 'factory' ? 'the factory gives its fabric PO and receipt details on the TNA' : `${fv}${p.fabric.vendorFabricCode ? ` · ${p.fabric.vendorFabricCode}` : ''}${p.fabric.blockedMetres != null ? ` · ${p.fabric.blockedMetres} m blocked` : ''}${pm?.fabricBy === 'bsc' ? ' · sourcing ships it' : ' · the factory raises its own PO'}`}</td></tr>
@@ -548,7 +552,23 @@ export function PoSection({ o }: { o: ProductionOrder }) {
   <div className="pt-3"><Section title={`Attachments and the PO mail · ${pm?.sentOn ? `sent ${fmtDate(pm.sentOn)}` : 'not sent yet'}`} collapsible={false} right={<Pill tone={pm?.sentOn ? 'good' : 'warn'}>{pm?.sentOn ? 'mailed to the factory' : 'to send'}</Pill>}>
     <PoAttachments o={o} />
     <div className="pt-3"><MailCard label="PO · with the TNA form" mail={{ ...poMailOf(db, o), ...(pm?.mail ?? {}), to: pm?.to?.length ? pm.to : poMailOf(db, o).to, cc: pm?.cc?.length ? pm.cc : poMailOf(db, o).cc }} sentOn={pm?.sentOn ?? null} onSend={pm && !pm.sentOn ? m => sendPoMail(o.id, { to: m.to, cc: m.cc, subject: m.subject, body: m.body }) : undefined} sendLabel="Send the PO to the factory ✉" /></div>
-  </Section></div></>;
+  </Section></div>
+  {(o.poHistory ?? []).length > 0 && <div className="pt-3"><PoHistorySection o={o} /></div>}</>;
+}
+
+/* 26 Nov 2026 (discovery): every earlier version of the PO, each mapped to the revision that replaced it and what changed */
+function PoHistorySection({ o }: { o: ProductionOrder }) {
+  const h = o.poHistory ?? []; if (!h.length || !o.poDoc) return null;
+  const versions = [...h.map(x => ({ rev: x.rev, doc: x.doc, from: x.from, to: x.to as string | null, by: x.by, why: x.why })), { rev: o.poDoc.revision ?? h.length + 1, doc: o.poDoc, from: h[h.length - 1].to, to: null, by: '', why: null }];
+  return <Section title={`PO history · ${versions.length} versions`} collapsible={false} right={<Pill tone="info">revision {o.poDoc.revision ?? versions.length} in force</Pill>}>
+    <div className="po-hist">{[...versions].reverse().map((v, k, arr) => { const prev = arr[k + 1] ?? null; const t = poTotalsOf(v.doc); const ch = prev ? poDiffOf(prev.doc, v.doc) : [];
+      return <div key={v.rev} className={`po-hist-row${v.to ? '' : ' now'}`}>
+        <div className="po-hist-h"><b>{o.poNo} · revision {v.rev}</b>{v.to ? <span style={faint}>in force {fmtDate(v.from)} → {fmtDate(v.to)} · replaced by revision {versions.find(x => x.rev > v.rev)?.rev ?? v.rev + 1}</span> : <Pill tone="good">in force since {fmtDate(v.from)}</Pill>}
+          <span className="ml-auto">{t.pcs} pcs · {fmtMoney(Math.round(t.total))} · {termsOf(v.doc).effective}</span></div>
+        {prev ? <div className="text-[12.5px] pt-1">{ch.length ? <>Against revision {prev.rev}: {ch.map(c => `${c.area} ${c.what}${c.was != null ? ` ${c.was} → ${c.now}` : ''}`).join(' · ')}</> : <span style={faint}>no change against revision {prev.rev} except the number</span>}{h.find(x => x.rev === prev.rev)?.why ? <span style={faint}> · why: {h.find(x => x.rev === prev.rev)!.why}</span> : null}</div>
+          : <div className="text-[12.5px] pt-1" style={faint}>the PO as first raised</div>}
+      </div>; })}</div>
+  </Section>;
 }
 
 /* ── 4. the TNA form: planned dates back from the factory, through the merchandiser ── */

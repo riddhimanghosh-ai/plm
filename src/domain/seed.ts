@@ -6,7 +6,7 @@
    record, a unit cost the sample left blank) is placed here and says so.
    ========================================================================== */
 
-import type { LostSale, SwatchBookRequest, CreditEntry, OptionRequest, RequestOption, ConceptFabricOption, FabricBrief, ReturnCase, StockWriteOff, FitSample, Grn, Attachment, Concept, Block, Db, Escalation, Fabric, ProductionOrder, RtwOption, Vendor, GarmentCategory, Thread, Comment, RoleId, CustomerOrder, StockRequest, Launch, ProductionPlan, ExtraFabricRequest, FactoryOutput, Scan, SwatchBook, TrimItem, StockTransfer, FabricQuote, FabricPo, SampleRound , PlanningReview, RequirementPack, PrepStep, PrepEvent, SwatchDispatch } from './types';
+import type { PoDoc, TransferNote, PoInvoice, LostSale, SwatchBookRequest, CreditEntry, OptionRequest, RequestOption, ConceptFabricOption, FabricBrief, ReturnCase, StockWriteOff, FitSample, Grn, Attachment, Concept, Block, Db, Escalation, Fabric, ProductionOrder, RtwOption, Vendor, GarmentCategory, Thread, Comment, RoleId, CustomerOrder, StockRequest, Launch, ProductionPlan, ExtraFabricRequest, FactoryOutput, Scan, SwatchBook, TrimItem, StockTransfer, FabricQuote, FabricPo, SampleRound , PlanningReview, RequirementPack, PrepStep, PrepEvent, SwatchDispatch } from './types';
 import { mainSizesOf, FIT_SAMPLE_FITS, FIT_SAMPLE_SIZES, SHEET_OPTIONS, MEASUREMENTS, defaultSpec, defaultPattern, PEOPLE, SIZE_SETS, MERCHANDISERS, DELAY_REASONS, RTW_SUBCATS, RANGES, STORES, isBottoms, BOTTOM_SIZES, SHIRT_SIZES, MTM_FITS, TRIM_MASTER, COLLAR_STYLES, POCKETS, EXTRA_FABRIC_REASONS, EXTRA_FABRIC_PANELS, PANEL_METRES, BOOK_EDITION, BIG_STORES, MTM_SWATCH_BOOKS } from './reference';
 import { REAL_MTM_FABRICS, REAL_BLOCKS, REAL_RTW_SHIRTS, REAL_RTW_BOTTOMS, REAL_MERCH, REAL_DROPS, REAL_STO } from './realdata';
 import { poDraftOf, supplyLinesOf, marketingDraftOf, poLedgerOf, directCostOf } from './rtwPack';
@@ -79,6 +79,19 @@ const VENDORS: Vendor[] = [
   { id:'trimco',   name:'Trimco Accessories',   kind:'Trims', location:'Mumbai', region:'West', leadDays:18, onTimeRate:.88, moq:5000, blockWindowDays:0 },
   { id:'packwell', name:'Packwell',             kind:'Trims', location:'Vasai',  region:'West', leadDays:12, onTimeRate:.91, moq:2000, blockWindowDays:0 },
 ];
+/* 26 Nov 2026 (discovery): compliance on every factory — GST, HSN, bank, MSME, the cancelled cheque, certificates and
+   the 45-day default terms. Two are still incomplete, so the database shows what is missing. */
+VENDORS.filter(v => v.kind === 'CMT factory' || v.kind === 'MTM factory').forEach((v, i) => {
+  const st = ['27', '29', '33', '06', '24'][i % 5]; const pan = `${v.name.replace(/[^A-Z]/gi, '').toUpperCase().padEnd(5, 'X').slice(0, 5)}${String(1000 + i * 37).slice(-4)}${'ABCDEFGH'[i % 8]}`;
+  const banks = ['HDFC Bank', 'ICICI Bank', 'State Bank of India', 'Axis Bank', 'Kotak Mahindra Bank'];
+  const missing = i === 3 ? 'bank' : i === 6 ? 'cheque' : null;
+  v.compliance = { gstin: `${st}${pan}1Z${(i % 9) + 1}`, hsn: v.id === 'gseams' || v.id === 'zen' ? ['6203', '6205'] : ['6205'],
+    bank: missing === 'bank' ? { holder: v.name, account: null, ifsc: null, bank: null } : { holder: `${v.name} Garments Pvt Ltd`, account: String(5010000 + i * 7919).padStart(12, '0'), ifsc: `${banks[i % 5].slice(0, 4).toUpperCase()}000${1200 + i}`, bank: banks[i % 5] },
+    msme: { registered: i % 3 !== 2, udyam: i % 3 !== 2 ? `UDYAM-MH-${String(19 + i).padStart(2, '0')}-${String(4400100 + i * 311)}` : null },
+    cheque: missing === 'cheque' ? null : `cancelled-cheque-${v.id}.pdf`, certificates: i % 2 ? [`gst-certificate-${v.id}.pdf`, `msme-certificate-${v.id}.pdf`] : [`gst-certificate-${v.id}.pdf`],
+    termsDays: 45, fabricTerms: i % 4 === 1 ? 'fabric from BSC\'s vendor: the vendor\'s own terms, 30 days' : null,
+    exceptions: i === 2 ? [{ note: '30 days for the first two POs, agreed by Parag on the call', by: 'Parag', on: '2026-11-20T04:30:00.000Z' }] : [] };
+});
 const V = (id: string) => VENDORS.find(v => v.id === id)!;
 const factories = VENDORS.filter(v => v.kind === 'CMT factory');
 const mills = VENDORS.filter(v => v.kind.endsWith('mill'));
@@ -1557,7 +1570,7 @@ orders.forEach((o, i) => {
       const lines = (o.poFabrics ?? []).map((f, k) => { const sz = o.sizeBreakup.map(x => ({ size: x.size, qty: Math.floor(x.qty * f.qty / tot) })); const short = f.qty - sz.reduce((a, x) => a + x.qty, 0); if (sz[0]) sz[0].qty += short; return { id: `pl-${i}-${k}`, colour: f.colour, hsn: o.fabricNominated ? '9988' : /pant|trouser|chino|short/i.test(o.styleName) ? '6203' : /polo|tee|t-shirt|knit/i.test(o.styleName) ? '6105' : '6205', rate, sizes: sz }; });
       const pc = o.poCosts; o.poDoc = { lines, charges: [...(pc?.logistics ? [{ label: 'Logistics', amount: pc.logistics }] : []), ...(pc?.other ?? [])], gstPct: 5,
         priceBasis: o.fabricNominated ? 'CMT · BSC supplies the cloth' : o.poMail?.fabricBy === 'bsc-vendor' ? "FOB · cloth from BSC's vendor, bought by the factory" : 'FOB · cloth and trims by the factory',
-        paymentTerms: ['45 days from receipt at the warehouse', '30 days from receipt at the warehouse', '50% advance, 50% on dispatch'][i % 3], shipBy: iso(addDays(o.targetInhouse, -5)), goodsExpectedBy: o.targetInhouse, revision: 1, deliveryBasis: 'in-house', tolerancePct: 3, aql: '2.5 major · 4.0 minor', lateDeduction: '1% of the PO value per week late, up to 5%',
+        paymentTerms: '45 days from receipt at the warehouse', termsDeviation: i % 3 === 1 ? { terms: '30 days from receipt at the warehouse', why: 'the factory asked for 30 days; agreed by Parag' } : i % 3 === 2 ? { terms: '50% advance, 50% on dispatch', why: 'new to BSC; first two POs only' } : null, shipBy: iso(addDays(o.targetInhouse, -5)), goodsExpectedBy: o.targetInhouse, revision: 1, deliveryBasis: 'in-house', tolerancePct: 3, aql: '2.5 major · 4.0 minor', lateDeduction: '1% of the PO value per week late, up to 5%',
         cloth: o.fabricNominated ? { metresIssued: o.fabricMetres ?? Math.ceil(o.orderQty * 1.65), consumptionPerPc: o.fabricMetres && o.orderQty ? Math.round(o.fabricMetres / o.orderQty / 1.03 * 100) / 100 : 1.6, wastagePct: 3, leftover: 'Returned to BSC with the goods' } : null, notes: i % 4 === 0 ? 'Packed per polybag, cartons of 40; labels and tags as per the trim card.' : null }; }
     /* 17 Nov 2026: the SKUs went into Enigma and the reply was approved before this PO; part of the PO is paid */
     { const code = `BSC-${o.category.includes('hirt') ? 'SH' : o.category.includes('Bottom') ? 'BT' : o.category.includes('Knit') ? 'KN' : 'RT'}-${o.id.replace(/\D/g, '').slice(-4).padStart(4, '0')}`; const mrp = Math.round((o.finalFob ?? o.targetCost) * 3.2 / 10) * 10 - 1;
@@ -1597,7 +1610,7 @@ orders.forEach((o, i) => {
   if (o?.poDoc) { const d: typeof o.poDoc = JSON.parse(JSON.stringify(o.poDoc)); const l = d.lines[0];
     l.rate += 24; const big = [...l.sizes].sort((a, b) => b.qty - a.qty); if (big[0]) big[0].qty += 10; if (big[1] && big[1].qty > 6) big[1].qty -= 4;
     const lg = d.charges.find(c => c.label === 'Logistics'); if (lg) lg.amount += 1500; else d.charges.push({ label: 'Logistics', amount: 6000 });
-    d.charges.push({ label: 'Washing', amount: 3500 }); d.paymentTerms = '30 days from receipt at the warehouse'; d.revision = (d.revision ?? 1) + 1;
+    d.charges.push({ label: 'Washing', amount: 3500 }); d.termsDeviation = { terms: '30 days from receipt at the warehouse', why: 'revised with the higher rate; the factory asked for faster payment' }; d.revision = (d.revision ?? 1) + 1;
     o.poApproval = { doc: d, kind: 'revision', vendorId: o.vendorId!, fabricBy: o.poMail?.fabricBy ?? 'bsc', needs: ['hod', 'finance'], deadline: iso(addDays(TODAY, 2)), askedOn: iso(addDays(TODAY, -1)), by: 'Nitin Singh', note: 'factory asked for a higher rate after the wash was added; two sizes moved', decisions: [] }; } }
 /* 17 Nov 2026: every trim and packaging line carries a cost, so the BOM adds up */
 { const RATE: Record<string, number> = { Button: 1.2, Pocketing: 38, 'Wash-care label': 0.8, 'Compostable inner Bag': 3.5, 'Courier Bag': 6, 'Packaging Box': 42, 'Paper Bag': 14, Flasher: 2.5, 'Outer Hanger Bag': 4, 'Outer Hanger': 9, 'Additional Consumable': 3 };
@@ -1650,6 +1663,17 @@ orders.forEach(o => { if (!o.sizeBreakup?.length) return; const sum = (b: { qty:
   const on = o.poApproval?.askedOn ?? (o.poDate ? iso(addDays(o.poDate, -2)) : iso(TODAY));
   const pending = !o.poNo && !!o.poApproval && waiting < 1 && !o.poApproval.decisions.length; if (pending) waiting++;
   o.stockCheck = { on, checkedOn: pending ? null : iso(addDays(on, 1)), by: pending ? null : 'Desai', lines }; }); }
+/* 26 Nov 2026: the HSN code on every BOM line, beside its GST */
+{ const HSN: Record<string, string> = { Button: '9606', Pocketing: '5208', 'Wash-care label': '5807', 'Compostable inner Bag': '3923', 'Courier Bag': '3923', 'Packaging Box': '4819', 'Paper Bag': '4819', Flasher: '4821', 'Outer Hanger Bag': '3923', 'Outer Hanger': '3926', 'Additional Consumable': '5204' };
+  orders.forEach((o, i) => o.bom.forEach(l => { if (o.status === 'Requirement' && i % 5 === 0) return; l.hsn = l.hsn ?? (l.kind === 'fabric' ? (/knit/i.test(l.item) ? '6006' : /linen/i.test(l.item) ? '5309' : '5208') : HSN[l.item] ?? '6217'); })); }
+/* 26 Nov 2026: category's rate of sale on every style, pieces a week (a few new asks still to fill) */
+orders.forEach((o, i) => { o.rateOfSale = o.status === 'Requirement' && i % 4 === 0 ? null : 8 + ((i * 7) % 23); });
+/* 26 Nov 2026: production selects the factory after counter sourcing. Every PO and PO draft carries the selection; of the
+   styles still with replies only, every other one waits on production to select */
+orders.forEach((o, i) => { const v = o.poApproval?.vendorId ?? (o.poNo ? o.vendorId : null);
+  if (v) { o.factoryPick = { vendorId: v, by: 'Nitin Singh', on: o.poApproval?.askedOn ?? o.poDate ?? o.styleHandover, why: 'best rate that lands in-house on time' }; return; }
+  const rp = o.costQuery?.replies ?? []; if (!rp.length || i % 2) return; const best = [...rp].sort((a, b) => a.cost - b.cost)[0];
+  o.factoryPick = { vendorId: best.vendorId, by: 'Nitin Singh', on: best.repliedOn, why: 'lowest rate among the replies' }; });
 /* 25 Nov 2026: the money adds up on every raised PO.
    1. Where BSC sends material, the PO price per piece includes it (BSC invoices the factory for it, so the two net off);
       before, the PO was priced as if the factory brought nothing, and BSC's invoice came to more than the PO.
@@ -1678,6 +1702,28 @@ orders.forEach((o, i) => { if (!o.poNo || !o.poDoc) return;
   const b = pays.find(p => /balance/.test(p.note ?? '')); if (b) { const left = net - (a?.amount ?? 0); b.amount = Math.round(i % 3 === 0 ? left : left * 0.6); if (i % 3 === 0) b.note = 'balance · paid in full'; }
   /* the MRP in Enigma by the multiplier */
   if (o.enigmaProduct) { const dc = directCostOf(o); if (dc.mrpBy != null) { const was = o.enigmaProduct.mrp; o.enigmaProduct.mrp = dc.mrpBy; o.enigmaProduct.skus.forEach(x => { if (x.price == null || x.price === was) x.price = dc.mrpBy; }); } } });
+/* 26 Nov 2026 (discovery): BSC's material goes one by one. Every PO where BSC supplies material carries Desai's send list;
+   what has gone carries its own invoice, mailed to the factory, merchandiser, production and finance. Past the cloth step
+   everything has gone; on an early PO the cloth has gone and the trims wait. One revised PO keeps its history, with a
+   line no longer to be sent and one whose quantity changed. */
+{ let tn = 0, inv = 0; const MAIL = (o: ProductionOrder) => [`${o.vendorId ?? 'factory'}@factory.in`, `${(o.merchant ?? 'Nitin Singh').toLowerCase().replace(/\s+/g, '.')}@merchandiser.in`, 'nitin@bombayshirts.com', 'finance@bombayshirts.com'];
+  orders.forEach((o, i) => { if (!o.poNo || !o.poDoc || o.status === 'Cancelled') return; const sup = supplyLinesOf(o); if (!sup.length) return;
+    const allGone = o.status === 'Closed' || (!!o.fabricReady && !!o.trimsReady) || !!o.invoice; const at = o.poDate!;
+    const lines: TransferNote['lines'] = sup.map(x => { const idx = o.bom.findIndex(b => b.item === x.item); return { idx, item: x.item, unit: x.unit, rate: x.rate, bomQty: x.qty, sendQty: x.qty, rest: null, remark: null, sentOn: null, sentBy: null, invoiceNo: null, dropped: null, was: null }; }).filter(l => l.idx >= 0);
+    const invs: PoInvoice[] = [];
+    lines.forEach((l, k) => { const kind = o.bom[l.idx]?.kind; const go = allGone || (kind === 'fabric' && i % 3 !== 0); if (!go) return;
+      const on = iso(addDays(at, kind === 'fabric' ? 3 : 6 + k)); const no = `BSC/INV/${4200 + inv++}`; const amount = Math.round(l.sendQty * l.rate);
+      l.sentOn = on; l.sentBy = 'Desai'; l.invoiceNo = no; l.shipmentNo = `SHP-${5100 + inv}`;
+      invs.push({ id: `minv-${o.id}-${l.idx}`, doc: 'invoice', direction: 'bsc-to-factory', kind: kind === 'fabric' ? 'fabric' : 'trim', no, amount, what: `${l.item}: ${l.sendQty} ${l.unit} sent by BSC · shipment SHP-${5100 + inv}`, file: `${no.replace(/\//g, '-')}.pdf`, on, by: 'Desai', note: 'mailed when Desai sent it', lines: [{ item: l.item, qty: l.sendQty, unit: l.unit, rate: l.rate, amount }], mailedTo: MAIL(o), mailedOn: on }); });
+    const n = ++tn; o.transfers = [{ id: `tn-${o.id}`, no: `BSC/TN/${2200 + n}`, on: at, lines, sentOn: lines.every(l => l.sentOn) ? lines.reduce((a, l) => (l.sentOn! > a ? l.sentOn! : a), at) : null, by: lines.every(l => l.sentOn) ? 'Desai' : null, invoiceNo: null, mail: null, dispatch: null }];
+    /* the single invoice the PO mail used to carry gives way to one per material sent */
+    o.poInvoices = [...invs, ...(o.poInvoices ?? []).filter(x => !(x.direction === 'bsc-to-factory' && (x.doc ?? 'invoice') === 'invoice' && x.lines?.length))]; });
+  const r = orders.find(o => o.poNo && o.poDoc && o.status === 'Open' && (o.transfers?.[0]?.lines.filter(l => !l.sentOn).length ?? 0) >= 3 && !o.poApproval?.kind);
+  if (r?.poDoc && r.transfers?.[0]) { const old: PoDoc = JSON.parse(JSON.stringify(r.poDoc)); old.revision = 1; old.lines[0].sizes.forEach(x => { x.qty += 4; });
+    r.poDoc.revision = 2; r.poHistory = [{ rev: 1, doc: old, from: r.poDate!, to: iso(addDays(r.poDate!, 9)), by: 'Kunal', why: 'factory short on one colour; sizes cut and the courier bag dropped (the factory packs in its own)' }];
+    const open = r.transfers[0].lines.filter(l => !l.sentOn); const drop = open.find(l => /courier/i.test(l.item)) ?? open[open.length - 1];
+    drop.dropped = { on: iso(addDays(r.poDate!, 9)), why: 'not needed on revision 2 of the PO' }; const ch = open.find(l => l !== drop); if (ch) { ch.was = ch.bomQty; ch.bomQty = Math.round(ch.bomQty * 0.92); ch.sendQty = ch.bomQty; }
+    (r.activity = r.activity ?? []).push({ at: iso(addDays(r.poDate!, 9)), who: 'PLM', what: `${r.poNo} revised to revision 2 · ${drop.item} no longer to be sent by BSC` }); } }
 /* 19 Nov 2026: marketing's details — done for what has landed, a draft saved on a few in Enigma, the rest still to start */
 orders.forEach((o, i) => { if (!o.enigmaProduct) return; const d = marketingDraftOf(o);
   if (o.status === 'Closed' || o.enigmaProduct.copy) o.marketing = { ...d, savedOn: o.enigmaProduct.addedOn, by: 'Marketing', doneOn: o.enigmaProduct.addedOn };
