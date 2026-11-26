@@ -57,13 +57,14 @@ export function CogsDashboard({ only = 'cogs' }: { only?: 'cogs' | 'enigma' }) {
         {mix.map((x, i) => <div key={x.k} className="kv"><span className="k flex items-center gap-2"><span className="dot" style={{ background: `var(--cogs-${i})` }} />{PART[x.k]}</span><span className="v">{fmtMoney(Math.round(x.v))} <span className="text-[11px]" style={faint}>{Math.round(x.v * 100 / mixTotal)}%</span></span></div>)}
       </div></Card>
     </div>}
-    {view === 'enigma' && <div className="mb-3" style={{ maxWidth: 640 }}>
-      <Card><div className="px-4 py-3">
-        <div className="cap">To do · click a count to list them</div>
-        <div className="kv"><span className="k">Ready to add to Enigma<span className="text-[11px] block" style={faint}>received, not yet in Enigma</span></span><span className="v"><button type="button" className="vlink" onClick={() => setStatus(['to-enigma'])}><b>{toEnigma.length}</b></button></span></div>
-        <div className="kv"><span className="k">Product and marketing details<span className="text-[11px] block" style={faint}>in Enigma, copy not done</span></span><span className="v"><button type="button" className="vlink" onClick={() => setStatus(['to-marketing'])}><b>{toMkt.length}</b></button></span></div>
-      </div></Card>
-    </div>}
+    {view === 'enigma' && (() => { const live = all.filter(r => stateOf(r) === 'live').length;
+      const tiles: { k: string; l: string; n: number; sub: string; tone: 'warn' | 'info' | 'good' }[] = [
+        { k: 'to-enigma', l: 'To add to Enigma', n: toEnigma.length, sub: 'received, not in Enigma yet', tone: 'warn' },
+        { k: 'to-marketing', l: 'Marketing details to do', n: toMkt.length, sub: 'in Enigma, copy not done', tone: 'info' },
+        { k: 'live', l: 'Done', n: live, sub: 'in Enigma, copy done', tone: 'good' }];
+      return <div className="em-tiles mb-3" role="tablist">{tiles.map(t => { const on = status.length === 1 && status[0] === t.k;
+        return <button key={t.k} type="button" role="tab" aria-selected={on} className={`em-tile ${t.tone}${on ? ' on' : ''}${t.n ? '' : ' zero'}`} onClick={() => setStatus(on ? [] : [t.k])}>
+          <span className="em-l">{t.l}</span><b className="em-n">{t.n}</b><span className="em-sub">{on ? 'showing these · click to clear' : t.sub}</span></button>; })}</div>; })()}
     <Card className="mb-3"><div className="px-3 py-2.5 flex items-end gap-3 flex-wrap">
       <MultiFilter label="Status" value={status} onChange={setStatus} options={[{ id: 'all', label: 'Every style', count: all.length }, ...Object.entries(STATE).map(([k, [l]]) => ({ id: k, label: l, count: all.filter(r => stateOf(r) === k).length }))]} />
       <MultiFilter label="Category" value={cats} onChange={setCats} width={240} options={[{ id: 'all', label: 'Every category' }, ...cats0.map(c => ({ id: c, label: c, count: all.filter(r => r.o.category === c).length }))]} />
