@@ -129,23 +129,42 @@ export function BomQuantities({ o, canDesign }: { o: ProductionOrder; canDesign:
   const width = fab?.widthIn ?? o.pack?.fabric.widthIn ?? null; const need = fab?.qtyPerPc != null ? fab.qtyPerPc * (1 + (fab.wastagePct ?? 0) / 100) : null;
   const nameOf = (id: string) => db.vendors.find(v => v.id === id)?.name ?? id;
   const state = fz ? { tone: 'good' as const, t: `frozen ${fmtDate(fz.on)}${fz.from ? ` · with ${fz.from}` : ''}` } : fab?.qtyBasis === 'factory' ? { tone: 'info' as const, t: "the factory's quantities · to freeze" } : replies.length ? { tone: 'warn' as const, t: 'a factory has quoted · complete the quantities' } : blank ? { tone: 'neutral' as const, t: `${blank} line${blank === 1 ? '' : 's'} without a quantity · optional for now` } : { tone: 'neutral' as const, t: fab?.qtyBasis === 'standard' ? 'category standard · an estimate' : 'estimate until a factory quotes' };
-  return <div className="bomq">
+  /* 26 Nov 2026 (user: "can the UI or UX be better"): three numbered steps, in the order category does them, with the cloth sum on one line */
+  const r2 = (x: number) => Math.round(x * 100) / 100;
+  const picked = fab?.qtyBasis === 'factory' ? replies.find(r => r.consumptionPerPc === fab.qtyPerPc && (r.wastagePct ?? 0) === (fab.wastagePct ?? 0)) ?? null : null;
+  const trims = o.bom.filter(l => l.kind !== 'fabric'); const trimBlank = trims.filter(l => l.qtyPerPc == null).length;
+  const s1 = !!fab?.qtyPerPc && (fab.qtyBasis === 'factory' || !replies.length); const s2 = trimBlank === 0; const s3 = !!fz;
+  const Num = ({ n, done }: { n: number; done: boolean }) => <span className={`bq-num${done ? ' done' : ''}`}>{done ? '✓' : n}</span>;
+  return <div className="bomq bq2">
     <div className="bomq-h"><b>Quantities</b><Pill tone={state.tone}>{state.t}</Pill>
-      <span className="bomq-acts">
-        {canDesign && !fz && blank > 0 && <Button size="sm" variant="ghost" onClick={() => bomStandards(o.id)}>Fill the {o.category} standards</Button>}
-        {canDesign && !fz && (replies.length > 0 || !!o.poApproval) && <Button size="sm" variant="primary" disabled={blank > 0} onClick={() => freezeBom(o.id)} >Freeze the quantities</Button>}
-        {canDesign && fz && !rev && <Button size="sm" onClick={() => setRev(true)}>Revise</Button>}
-      </span></div>
-    {fab && <table className="t compact sum-t kv bom-sum-t"><tbody>
-      <tr><th>Cloth width</th><td className="num">{width != null ? `${width}"` : '—'}</td><td></td></tr>
-      <tr><th>Consumption</th><td className="num">{fab.qtyPerPc != null ? `${fab.qtyPerPc} ${fab.unit}` : '—'}</td><td style={{ color: 'var(--ink-soft)' }}>{fab.qtyBasis === 'factory' ? "from the factory's marker" : fab.qtyBasis === 'standard' ? 'category standard' : 'per piece'}</td></tr>
-      <tr><th>Wastage</th><td className="num">{fab.wastagePct != null ? `${fab.wastagePct}%` : '—'}</td><td></td></tr>
-      <tr><th>Needs per piece</th><td className="num">{need != null ? `${Math.round(need * 100) / 100} ${fab.unit}` : '—'}</td><td style={{ color: 'var(--ink-soft)' }}>consumption plus wastage</td></tr>
-      <tr className="sum-hi"><th>For {o.orderQty} pcs</th><td className="num"><b>{need != null ? `${Math.ceil(need * o.orderQty).toLocaleString('en-IN')} ${fab.unit}` : '—'}</b></td><td style={{ color: 'var(--ink-soft)' }}>the reference for what is sent</td></tr>
-    </tbody></table>}
-    {!fz && replies.length > 0 && <div className="bomq-replies"><span>Take the cloth quantity from a quote</span>
-      {replies.map(r => <button key={r.vendorId} type="button" className="bomq-rep" disabled={!canDesign} onClick={() => bomFromReply(o.id, r.vendorId)}><b>{nameOf(r.vendorId)}</b> {r.consumptionPerPc} m{r.wastagePct != null ? ` + ${r.wastagePct}%` : ''}</button>)}</div>}
-    {!fz && !replies.length && <div className="text-[11.5px]" style={faint}>Quantities are not needed to send the requirement. They are completed with the real figures once a factory's quote comes in, then frozen for the costing.</div>}
+      <span className="bomq-acts">{canDesign && fz && !rev && <Button size="sm" onClick={() => setRev(true)}>Revise</Button>}</span></div>
+    {fab && <div className="bq-sum">
+      <span><i>Cloth a piece</i><b>{fab.qtyPerPc != null ? `${fab.qtyPerPc} ${fab.unit}` : '—'}</b></span><em>+</em>
+      <span><i>Wastage</i><b>{fab.wastagePct != null ? `${fab.wastagePct}%` : '—'}</b></span><em>=</em>
+      <span><i>Needs a piece</i><b>{need != null ? `${r2(need)} ${fab.unit}` : '—'}</b></span><em>×</em>
+      <span><i>Pieces</i><b>{o.orderQty.toLocaleString('en-IN')}</b></span><em>=</em>
+      <span className="bq-total"><i>Cloth to send</i><b>{need != null ? `${Math.ceil(need * o.orderQty).toLocaleString('en-IN')} ${fab.unit}` : '—'}</b></span>
+      <span className="bq-width">{width != null ? `cloth width ${width}"` : ''}{fab.qtyBasis === 'factory' ? ' · from the factory\'s quote' : fab.qtyBasis === 'standard' ? ' · category standard, an estimate' : ''}</span>
+    </div>}
+    {!fz && !replies.length && <div className="text-[12px] pt-2" style={faint}>Nothing to do yet. Once a factory quotes its cloth a piece, category picks it here, fills the trims and freezes.</div>}
+    {!fz && replies.length > 0 && <ol className="bq-steps">
+      <li className={s1 ? 'done' : 'now'}><Num n={1} done={s1} /><div className="bq-body">
+        <div className="bq-t">Pick the factory's cloth figure <span>Category · from the costing replies</span></div>
+        <div className="bq-reps">{replies.map(r => { const n = r.consumptionPerPc! * (1 + (r.wastagePct ?? 0) / 100); const on = picked?.vendorId === r.vendorId;
+          return <button key={r.vendorId} type="button" className={`bq-rep${on ? ' on' : ''}`} disabled={!canDesign} onClick={() => bomFromReply(o.id, r.vendorId)}>
+            <b>{nameOf(r.vendorId)}</b><span>{r.consumptionPerPc} m{r.wastagePct != null ? ` + ${r.wastagePct}%` : ''}</span><em>{Math.ceil(n * o.orderQty).toLocaleString('en-IN')} m for {o.orderQty} pcs</em>{on && <i>picked</i>}</button>; })}</div>
+      </div></li>
+      <li className={s2 ? 'done' : s1 ? 'now' : ''}><Num n={2} done={s2} /><div className="bq-body">
+        <div className="bq-t">Fill the trims a piece <span>Category · {trims.length} trim and packaging line{trims.length === 1 ? '' : 's'}</span></div>
+        {s2 ? <div className="bq-ok">every line has a quantity</div> : <div className="flex items-center gap-2 flex-wrap"><span className="text-[12.5px]" style={{ color: 'var(--warn)' }}>{trimBlank} without a quantity</span>
+          {canDesign && <Button size="sm" onClick={() => bomStandards(o.id)}>Fill the {o.category} standards</Button>}<span className="text-[11.5px]" style={faint}>or type them on the BOM lines above</span></div>}
+      </div></li>
+      <li className={s1 && s2 ? 'now' : ''}><Num n={3} done={s3} /><div className="bq-body">
+        <div className="bq-t">Freeze <span>Category · locks the BOM; a later change is a revision. Desai checks what BSC sends against it.</span></div>
+        {canDesign ? <Button size="sm" variant="primary" disabled={blank > 0 || !s1} onClick={() => freezeBom(o.id)}>Freeze the quantities</Button> : <span className="text-[12px]" style={faint}>category freezes</span>}
+        {(blank > 0 || !s1) && <span className="text-[11.5px] pl-2" style={faint}>after steps {[!s1 && 1, !s2 && 2].filter(Boolean).join(' and ')}</span>}
+      </div></li>
+    </ol>}
     {rev && <div className="flex gap-2 items-end flex-wrap pt-2"><div style={{ flex: '1 1 260px' }}><Field label="Why are the quantities changing"><Input value={why} onChange={e => setWhy(e.target.value)} placeholder="cloth width changed to 54 in, new marker, new cut ratio…" /></Field></div>
       <Button size="sm" variant="primary" disabled={!why.trim()} onClick={() => { reviseBom(o.id, why.trim()); setWhy(''); setRev(false); }}>Reopen the quantities</Button><Button size="sm" variant="ghost" onClick={() => setRev(false)}>Cancel</Button></div>}
     {(o.bomRevisions ?? []).length > 0 && <div className="text-[11.5px] pt-1" style={faint}>Revised {(o.bomRevisions ?? []).map(x => `${fmtDate(x.on)} · ${x.by} · ${x.why}`).join('  |  ')}</div>}
