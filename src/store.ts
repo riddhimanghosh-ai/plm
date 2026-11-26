@@ -1633,9 +1633,9 @@ const touch = (fn: (db: Db) => void, msg?: string, tone: Toast['tone'] = 'ok') =
         const g = o0.poApproval.group ?? null; const all = g && !o0.poNo ? db.orders.filter(x => x.poApproval?.group === g && !x.poNo) : [o0];
         all.forEach(o => { if (!o.poApproval || !o.poApproval.needs.includes(role)) return;
           o.poApproval.decisions.push({ role, by: who(), on: now(), approved, comment, rework: approved ? null : rework });
-          log(o, `${role === 'hod' ? 'HOD' : 'Finance'} ${approved ? 'approved' : rework ? `asked to rework the ${rework === 'mrp' ? 'MRP' : 'cost'} on` : 'rejected'} the ${o.poNo ? 'revised PO' : all.length > 1 ? `PO · ${all.length} styles on it` : 'PO'}${comment ? ` · ${comment}` : ''}`);
+          log(o, `${role === 'hod' ? 'HOD' : 'Finance'} ${approved ? 'approved' : 'did not approve'} the ${o.poNo ? 'revised PO' : all.length > 1 ? `PO · ${all.length} styles on it` : 'PO'}${comment ? ` · ${comment}` : ''}`);
           if (approvalOf(o).approved) done.push({ id: o.id, a: o.poApproval, revision: !!o.poNo }); }); },
-        approved ? 'Approved as is.' : rework ? `Sent back to category to rework the ${rework === 'mrp' ? 'MRP' : 'cost'}.` : 'Rejected. Category can change the PO and send it again.', approved ? 'ok' : 'warn');
+        approved ? 'Approved.' : 'Not approved. It goes back to category with your remarks to change and send again.', approved ? 'ok' : 'warn');
       let shared: string | null = null;
       done.forEach((d, k) => { finishPoApproval(d.id, d.a, d.revision, d.a.group ? shared : null); if (k === 0 && d.a.group) shared = get().db.orders.find(x => x.id === d.id)?.poNo ?? null; });
     },

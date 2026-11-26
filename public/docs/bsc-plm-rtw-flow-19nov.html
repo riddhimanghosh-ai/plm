@@ -86,7 +86,7 @@ D -- "no approval needed (with reason)" --> K
 E --> F{"Approved by the<br/>approve-by date?"}
 E1 --> F
 E2 --> F
-F -- "rework the cost or the MRP,<br/>with a comment" --> G["Category reworks the PO<br/>and sends it again"]
+F -- "not approved, with remarks" --> G["Category changes the PO<br/>and sends it again"]
 G --> CS
 F -- "no reply by the date" --> F1["Shows as delayed<br/>in the approver's list"]
 F1 --> F
@@ -184,7 +184,7 @@ A(["Category sends the PO draft for approval"]) --> A2["Finance sees making cost
 A2 --> B{"Is finance one of the approvers?"}
 B -- "no, only HOD" --> K["PO raised after the HOD approves"]
 B -- "yes" --> C{"Finance approves?"}
-C -- "rework the cost or the MRP,<br/>with a comment" --> C1["Goes back to category to rework<br/>and send again"]
+C -- "not approved, with remarks" --> C1["Goes back to category to change<br/>and send again"]
 C1 --> A
 C -- "approved" --> K2["PLM raises the PO and mails it"]
 K --> NP

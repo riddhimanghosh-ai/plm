@@ -26,7 +26,7 @@ function statsFor(step: string, o: ProductionOrder): Stat[] {
       const decided = a ? a.needs.filter(r => a.decisions.some(d => d.role === r)).length : 0;
       return [{ k: 'Drafted on', v: v ? `${fmtMoney(v.cost)} / pc` : o.finalFob != null ? `${fmtMoney(o.finalFob)} / pc` : '—', n: a ? `${(o.costQuery?.replies ?? []).length} replies on this style` : 'category drafts the PO on a reply' },
         { k: 'Desai', v: o.stockCheck?.checkedOn ? 'Confirmed' : o.stockCheck ? 'To confirm' : 'Nothing to send', n: o.stockCheck?.checkedOn ? fmtDate(o.stockCheck.checkedOn) : o.stockCheck ? 'the approvers wait for him' : 'no BOM line is sent by BSC', tone: o.stockCheck && !o.stockCheck.checkedOn ? 'bad' : undefined },
-        { k: 'Approvals', v: a ? `${decided} of ${a.needs.length}` : '—', n: a ? (ap.rejected ? 'rejected · back to category' : ap.approved ? 'approved' : `due ${fmtDate(a.deadline)}`) : 'not sent yet', tone: ap.rejected || ap.late ? 'bad' : ap.approved ? 'ok' : undefined }]; }
+        { k: 'Approvals', v: a ? `${decided} of ${a.needs.length}` : '—', n: a ? (ap.rejected ? 'not approved · back to category' : ap.approved ? 'approved' : `due ${fmtDate(a.deadline)}`) : 'not sent yet', tone: ap.rejected || ap.late ? 'bad' : ap.approved ? 'ok' : undefined }]; }
     case 'po': { const l = poLedgerOf(o);
       return [{ k: 'PO', v: o.poNo ?? 'Not raised', n: o.poDate ? fmtDate(o.poDate) : 'on approval', tone: o.poNo ? undefined : 'bad' },
         { k: 'PO value', v: o.poNo ? fmtMoney(Math.round(l.poTotal)) : '—', n: `${o.orderQty.toLocaleString('en-IN')} pcs` },

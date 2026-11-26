@@ -171,7 +171,7 @@ export function approvalOf(o: ProductionOrder) {
   /* 20 Nov 2026 (user): a drafted PO goes to Desai first; he confirms or updates the BOM lines BSC supplies, then it moves to the approvers */
   const withDesai = !!o.stockCheck && !o.stockCheck.checkedOn && !rejected;
   return { a, state: (rejected ? 'rejected' : approved && !withDesai ? 'approved' : 'pending') as 'rejected' | 'approved' | 'pending', pending: withDesai ? [] as ('hod' | 'finance')[] : pending, approved: approved && !withDesai, rejected, late, need, withDesai,
-    line: rejected ? (rejected.rework ? `${APPROVER_LABEL[rejected.role]} asked to rework the ${rejected.rework === 'mrp' ? 'MRP' : 'cost'}` : `rejected by ${APPROVER_LABEL[rejected.role]}`) : withDesai ? `with Desai to confirm the BOM · then ${a.needs.length ? need : 'raised'}` : !a.needs.length ? `approval skipped by ${a.by}` : approved ? `approved by ${need}` : `with ${pending.map(r => APPROVER_LABEL[r]).join(' and ')} · by ${fmtDate(a.deadline)}` };
+    line: rejected ? `not approved by ${APPROVER_LABEL[rejected.role]}` : withDesai ? `with Desai to confirm the BOM · then ${a.needs.length ? need : 'raised'}` : !a.needs.length ? `approval skipped by ${a.by}` : approved ? `approved by ${need}` : `with ${pending.map(r => APPROVER_LABEL[r]).join(' and ')} · by ${fmtDate(a.deadline)}` };
 }
 export function poEditOf(o: ProductionOrder) {
   const e = o.poEdit ?? null; if (!e) return { e: null, state: 'none' as const, pending: [] as ('hod' | 'finance')[] };
