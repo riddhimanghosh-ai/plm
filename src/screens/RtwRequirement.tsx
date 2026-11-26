@@ -135,7 +135,7 @@ export function RtwRequirement({ o, initial, scope }: { o: ProductionOrder; init
             
             <StepThin step={x.key} o={o} next={!x.on && x.now ? { text: x.now.charAt(0).toUpperCase() + x.now.slice(1), who: x.act ? RTW_ACTOR_LABEL[x.act] : null } : null} />   {/* 26 Nov 2026: every step, one thin line: its numbers and what is next */}
           </div>; })()}
-        <StepBlocks stepKey={open} prefer={open === 'tna' ? 'The TNA' : undefined} className={view === 'blocks' ? 'rtw-blocks' : undefined}>
+        <StepBlocks stepKey={open} prefer={open === 'tna' && role !== 'qc' ? 'The TNA' : undefined} className={view === 'blocks' ? 'rtw-blocks' : undefined}>
     {at('pack') && scoped !== 'sourcing' && <div className="rtw-full pb-3"><Section title="The ask" collapsible={false} right={<span className="pill role-design">Category</span>}>
       {editable ? <div className="grid gap-2.5 py-1" style={{ gridTemplateColumns: 'repeat(4,1fr)' }}>
         <Field label="Order qty"><Input type="number" value={qty} onChange={e => setQty(e.target.value)} /></Field>
@@ -172,7 +172,8 @@ export function RtwRequirement({ o, initial, scope }: { o: ProductionOrder; init
     {at('plan') && <div className="rtw-full"><TnaPlanSection o={o} merchant={merchant} /></div>}
 
     {at('tna') && o.poNo && <div className="rtw-full"><QcChecksSection o={o} qc={qc} /></div>}
-    {at('tna') && <Section title="The TNA" collapsible={false} right={<Pill tone={o.status === 'Closed' ? 'neutral' : r.risk === 'on-track' ? 'good' : r.risk === 'delayed' || r.risk === 'critical' ? 'risk' : 'warn'}>{o.poNo ? (o.status === 'Closed' ? 'delivered' : `${st.stage}${r.bufferDays != null && r.bufferDays < 0 ? ` · ${-r.bufferDays}d late` : ''}`) : 'after the PO'}</Pill>}>
+    {/* 26 Nov 2026: QC sees only its checks and remarks on this step, not the factory's whole TNA */}
+    {at('tna') && role !== 'qc' && <Section title="The TNA" collapsible={false} right={<Pill tone={o.status === 'Closed' ? 'neutral' : r.risk === 'on-track' ? 'good' : r.risk === 'delayed' || r.risk === 'critical' ? 'risk' : 'warn'}>{o.poNo ? (o.status === 'Closed' ? 'delivered' : `${st.stage}${r.bufferDays != null && r.bufferDays < 0 ? ` · ${-r.bufferDays}d late` : ''}`) : 'after the PO'}</Pill>}>
       {!o.poNo ? <div className="text-[12.5px] py-1" style={faint}>Generated from the PO; the factory returns its planned dates on the TNA form, then logs each step as it happens. The merchandiser follows up.</div>
         : <>
           <div className="text-[12.5px] pb-2" style={{ color: 'var(--ink-soft)' }}>Due in-house {fmtDate(o.targetInhouse)}{r.bufferDays != null && o.status !== 'Closed' ? ` · ${r.bufferDays < 0 ? `${-r.bufferDays} days late` : `${r.bufferDays} days to spare`}` : ''}. Planned · revised · actual on every step; the QC blocks close when QC passes them.</div>
