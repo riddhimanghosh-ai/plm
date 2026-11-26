@@ -8,7 +8,7 @@ import { useSearchParams } from 'react-router-dom';
 import { useApp } from '../store';
 import type { ProductionOrder, TransferNote, SuppliedBy } from '../domain/types';
 import { fmtDate, fmtMoney, daysAgo } from '../domain/engines';
-import { transfersOf, transferOpenOf, untransferredOf, supplyLinesOf, supplyInvoicesOf, transferMailOf, sendListOf, materialMailTo } from '../domain/rtwPack';
+import { transfersOf, transferOpenOf, untransferredOf, supplyLinesOf, supplyInvoicesOf, transferMailOf, sendListOf, sendByOf, materialMailTo } from '../domain/rtwPack';
 import { Page, Card, Pill, Drawer, Empty, Stats, Input, Button, Section, Select, Seg, MultiFilter, passes } from '../ui';
 import { RtwRequirement } from './RtwRequirement';
 
@@ -108,7 +108,10 @@ export function Transfers() {
   const open = db.orders.filter(o => o.stockCheck && !o.stockCheck.checkedOn && o.status !== 'Cancelled').sort((a, b) => a.stockCheck!.on.localeCompare(b.stockCheck!.on));
   const done = db.orders.filter(o => o.stockCheck?.checkedOn).sort((a, b) => b.stockCheck!.checkedOn!.localeCompare(a.stockCheck!.checkedOn!));
   const back = db.orders.flatMap(o => o.bom.map((l, idx) => ({ o, l, idx })).filter(x => x.l.restOf));
-  const sendRows = db.orders.filter(o => o.poNo && o.status !== 'Cancelled' && sendListOf(o).toSend.length > 0).sort((a, b) => (a.poDate ?? '').localeCompare(b.poDate ?? ''));
+  /* the earliest send-by date among what is still to send on a PO, and how many are past it */
+  const dueOf = (o: ProductionOrder) => { const ds = sendListOf(o).toSend.map(x => sendByOf(o, o.bom[x.l.idx]?.kind)); const first = ds.filter(d => d.on).sort((a, b) => a.on!.localeCompare(b.on!))[0] ?? null; return { first, late: ds.filter(d => d.late > 0).length, maxLate: Math.max(0, ...ds.map(d => d.late)) }; };
+  const sendRows = db.orders.filter(o => o.poNo && o.status !== 'Cancelled' && sendListOf(o).toSend.length > 0).sort((a, b) => dueOf(b).maxLate - dueOf(a).maxLate || (dueOf(a).first?.on ?? '').localeCompare(dueOf(b).first?.on ?? ''));
+  const lateCount = sendRows.reduce((a, o) => a + dueOf(o).late, 0);
   const sendOpen = db.orders.find(o => o.id === params.get('send')) ?? null;
   const hit = (o: ProductionOrder) => !q.trim() || `${o.styleName} ${o.poNo ?? ''} ${nameOf(factoryOf(o))}`.toLowerCase().includes(q.trim().toLowerCase());
   const active = db.orders.find(o => o.id === params.get('open')) ?? null;
@@ -118,18 +121,20 @@ export function Transfers() {
     <Stats items={[
       { label: 'PO drafts to confirm', value: open.length, tone: open.length ? 'warn' : 'good' },
       { label: 'Materials to send', value: sendRows.reduce((a, o) => a + sendListOf(o).toSend.length, 0), tone: sendRows.length ? 'warn' : 'good' },
+      { label: 'Send-by date passed', value: lateCount, tone: lateCount ? 'risk' : 'good' },
       { label: 'Oldest waiting', value: open.length ? `${Math.max(...open.map(o => daysAgo(o.stockCheck!.on)))} d` : '—', tone: open.some(o => daysAgo(o.stockCheck!.on) > 1) ? 'risk' : undefined },
       { label: 'Shortfalls set', value: back.length },
       { label: 'Invoiced this month', value: fmtMoney(db.orders.reduce((a, o) => a + supplyInvoicesOf(o).filter(i => daysAgo(i.on) <= 30).reduce((x, i) => x + i.amount, 0), 0)) },
     ]} />
-    <div className="pb-3"><Seg value={view} onChange={v => set('view', v === 'check' ? null : v)} options={[{ id: 'check', label: 'To confirm · PO drafts', count: open.length }, { id: 'send', label: 'To send · raised POs', count: sendRows.length }, { id: 'done', label: 'Confirmed', count: done.length }, { id: 'rest', label: 'Shortfalls', count: back.length }]} /></div>
+    <div className="pb-3"><Seg value={view} onChange={v => set('view', v === 'check' ? null : v)} options={[{ id: 'check', label: 'To confirm · PO drafts', count: open.length }, { id: 'send', label: lateCount ? `To send · ${lateCount} late` : 'To send · raised POs', count: sendRows.length }, { id: 'done', label: 'Confirmed', count: done.length }, { id: 'rest', label: 'Shortfalls', count: back.length }]} /></div>
     <Card className="mb-3"><div className="px-3 py-2.5 flex items-end gap-3 flex-wrap"><Input value={q} onChange={e => setQ(e.target.value)} placeholder="style, PO or factory" style={{ width: 220 }} /></div></Card>
     {view === 'send' ? (sendRows.filter(hit).length === 0 ? <Card><Empty title="Nothing to send." body="Once a PO is raised, every material BSC supplies lands here until you mark it sent." /></Card>
-      : <Card><table className="t"><thead><tr><th>PO · style</th><th>Factory</th><th>To send</th><th className="num">Value</th><th>PO raised</th></tr></thead>
-        <tbody>{sendRows.filter(hit).map(o => { const sl = sendListOf(o); return <tr key={o.id} className="row" onClick={() => set('send', o.id)}>
+      : <Card><table className="t"><thead><tr><th>PO · style</th><th>Factory</th><th>To send</th><th className="num">Value</th><th>Send by</th><th>PO raised</th></tr></thead>
+        <tbody>{sendRows.filter(hit).map(o => { const sl = sendListOf(o); const du = dueOf(o); return <tr key={o.id} className={`row${du.late ? ' tn-late-row' : ''}`} onClick={() => set('send', o.id)}>
           <td><div className="mono text-[12px]">{o.poNo}</div><div className="font-medium text-[12.5px]">{o.styleName}</div></td><td className="text-[12.5px]">{nameOf(o.vendorId)}</td>
           <td className="text-[12px]" style={{ whiteSpace: 'normal', maxWidth: 340 }}>{sl.toSend.map(x => `${x.l.item} ${x.l.bomQty} ${x.l.unit}`).join(' · ')}{sl.sent.length ? <div style={faint}>{sl.sent.length} already sent</div> : null}{sl.dropped.length ? <div style={faint}>{sl.dropped.length} no longer to be sent</div> : null}</td>
           <td className="num">{fmtMoney(sl.toSend.reduce((a, x) => a + Math.round(x.l.bomQty * x.l.rate), 0))}</td>
+          <td className="text-[12px]">{du.first ? <>{fmtDate(du.first.on)}<div style={{ color: du.late ? 'var(--risk)' : du.first.dueIn != null && du.first.dueIn <= 3 ? 'var(--warn)' : 'var(--ink-faint)', fontWeight: du.late ? 600 : undefined }}>{du.late ? `${du.late} past the date · ${du.maxLate} d late` : du.first.dueIn === 0 ? 'today' : `in ${du.first.dueIn} d`}</div></> : '—'}</td>
           <td className="text-[12px]">{fmtDate(o.poDate)}<div style={{ color: daysAgo(o.poDate!) > 5 ? 'var(--risk)' : 'var(--ink-faint)' }}>{daysAgo(o.poDate!)} d ago</div></td></tr>; })}</tbody></table></Card>)
     : view === 'rest' ? (back.length === 0 ? <Card><Empty title="No shortfall set." body="When BSC has less than the BOM says, the rest and who supplies it show here." /></Card>
       : <Card><table className="t"><thead><tr><th>Style</th><th>Item</th><th className="num">The rest</th><th>Set</th><th>Who supplies it</th></tr></thead>
@@ -171,13 +176,15 @@ export function MaterialSendList({ o, can }: { o: ProductionOrder; can: boolean 
     <div className="flex gap-4 flex-wrap text-[12.5px] pb-2"><span><b>{sl.toSend.length}</b> <span style={faint}>to send</span></span><span><b>{sl.sent.length}</b> <span style={faint}>sent</span></span>{sl.dropped.length > 0 && <span><b>{sl.dropped.length}</b> <span style={faint}>no longer to be sent · PO revised</span></span>}
       <span className="ml-auto" style={faint}>each invoice goes to {to.join(', ')}</span></div>
     <div className="tn-wrap"><table className="t compact tn-t">
-      <thead><tr><th>Material</th><th className="num">To send</th><th>From vendor</th><th className="num">Value</th><th>Status</th></tr></thead>
+      <thead><tr><th>Material</th><th className="num">To send</th><th>From vendor</th><th className="num">Value</th><th>Send by</th><th>Status</th></tr></thead>
       <tbody>{sl.rows.map(({ t, l }) => { const k = `${t.id}-${l.idx}`; const line = o.bom[l.idx]; const gone = !!l.dropped; const done = !!l.sentOn || (!!t.sentOn && !gone);
         return <tr key={k} className={gone ? 'tn-dropped' : undefined}>
           <td><div className="font-medium">{l.item}</div><div className="text-[11px]" style={faint}>{line?.kind ?? ''}{line?.hsn ? ` · HSN ${line.hsn}` : ''} · {t.no}</div></td>
           <td className="num">{l.was != null && !gone ? <><s style={faint}>{l.was}</s> → </> : null}<b>{gone ? l.bomQty : done ? l.sendQty : l.bomQty}</b> {l.unit}{l.was != null && !gone ? <div className="text-[11px]" style={{ color: 'var(--warn)' }}>changed on the revised PO</div> : null}</td>
           <td className="text-[12px]">{l.vendor ?? line?.vendor ?? '—'}</td>
           <td className="num">{fmtMoney(Math.round((done ? l.sendQty : l.bomQty) * l.rate))}<div className="text-[11px]" style={faint}>@ {fmtMoney(l.rate)}</div></td>
+          <td className="text-[12px]">{(() => { const sb = sendByOf(o, line?.kind); if (!sb.on || gone) return <span style={faint}>—</span>;
+            return <span title={`from ${sb.from}`}>{fmtDate(sb.on)}{!done && <div className="text-[11px]" style={{ color: sb.late ? 'var(--risk)' : sb.dueIn != null && sb.dueIn <= 3 ? 'var(--warn)' : 'var(--ink-faint)', fontWeight: sb.late ? 600 : undefined }}>{sb.late ? `${sb.late} d late` : sb.dueIn === 0 ? 'today' : `in ${sb.dueIn} d`}</div>}</span>; })()}</td>
           <td>{gone ? <span className="text-[12px]" style={{ color: 'var(--ink-faint)' }}>not to be sent · {l.dropped!.why}</span>
             : done ? <span className="text-[12px]"><Pill tone="good">sent {fmtDate(l.sentOn ?? t.sentOn!)}</Pill>{l.shipmentNo ? <> · shipment <span className="mono">{l.shipmentNo}</span></> : null}{l.invoiceNo ? <> · invoice <span className="mono">{l.invoiceNo}</span> mailed</> : t.invoiceNo ? <> · invoice <span className="mono">{t.invoiceNo}</span></> : null}</span>
             : can ? <span className="flex gap-1.5 items-center justify-end"><input className="input tn-in" type="number" min={0} max={l.bomQty} value={qty[k] ?? String(l.bomQty)} onChange={e => setQty(q => ({ ...q, [k]: e.target.value }))} /><span style={faint}>{l.unit}</span>

@@ -564,6 +564,17 @@ export function approvalCommercialsOf(o: ProductionOrder) {
 /* 26 Nov 2026: who gets the invoice when Desai sends a material: the factory, its merchandiser, production and finance */
 export const materialMailTo = (db: Db, o: ProductionOrder) => [vendorMail(db.vendors.find(x => x.id === o.vendorId)), merch(db, o), 'nitin@bombayshirts.com', 'finance@bombayshirts.com'];
 /* what is still to be sent, sent, or no longer to be sent (a revised PO) */
+/* 26 Nov 2026 (user: "Desai should see the date passed, otherwise he will forget sending"): when each material must leave BSC.
+   Cloth by the TNA's Fabric ETA, trims and packaging by its Trims ETA (the revised date if it moved); with neither on the plan,
+   seven days after the PO. late = days past that date while it is still not sent. */
+export function sendByOf(o: ProductionOrder, kind: string | null | undefined): { on: string | null; from: string; late: number; dueIn: number | null } {
+  const key = kind === 'fabric' ? 'Fabric ETA' : 'Trims ETA';
+  const m = o.milestones.find(x => x.key === key && !x.skipped);
+  const on = m ? (m.revised ?? m.plan) : o.poDate ? iso(addDays(o.poDate, 7)) : null;
+  const from = m ? `the TNA's ${key}` : '7 days after the PO';
+  const d = on ? daysAgo(on) : null;
+  return { on, from, late: d != null && d > 0 ? d : 0, dueIn: d != null ? -d : null };
+}
 export function sendListOf(o: ProductionOrder) {
   const rows = transfersOf(o).flatMap(t => t.lines.map(l => ({ t, l })));
   return { rows, toSend: rows.filter(x => !x.l.sentOn && !x.l.dropped && !x.t.sentOn), sent: rows.filter(x => x.l.sentOn || (x.t.sentOn && !x.l.dropped && x.l.sendQty > 0)), dropped: rows.filter(x => x.l.dropped) };

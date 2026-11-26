@@ -25,6 +25,7 @@ import { countedBy3plOf, poFabricsOf, packReadyOf } from '../domain/rtwPack';
 import { MarketingSection } from './Marketing';
 import { TransferSection, StockCheckSection } from './Transfers';
 import { ApprovalSection, PoEditSection } from './RtwApproval';
+import { QcReference } from './QcReference';
 
 /* the steps each desk works in; every other step shows as a status line, not a panel */
 const MINE: Record<string, string[]> = {
@@ -37,7 +38,7 @@ const MINE: Record<string, string[]> = {
   sourcing: ['pack', 'cloth', 'invoices'],
   production: ['pack', 'query', 'plan', 'cloth', 'tna', 'dispatch', 'received', 'invoices'],
   merchandiser: ['query', 'po', 'plan', 'cloth', 'tna', 'dispatch', 'received', 'invoices'],
-  qc: ['po', 'tna'],
+  qc: ['pack', 'po', 'tna'],   // 26 Nov 2026: QC reads the requirement and the fabric info to check against
   warehouse: ['po', 'dispatch', 'received'],
 };
 
@@ -135,7 +136,7 @@ export function RtwRequirement({ o, initial, scope }: { o: ProductionOrder; init
             
             <StepThin step={x.key} o={o} next={!x.on && x.now ? { text: x.now.charAt(0).toUpperCase() + x.now.slice(1), who: x.act ? RTW_ACTOR_LABEL[x.act] : null } : null} />   {/* 26 Nov 2026: every step, one thin line: its numbers and what is next */}
           </div>; })()}
-        <StepBlocks stepKey={open} prefer={open === 'tna' && role !== 'qc' ? 'The TNA' : undefined} className={view === 'blocks' ? 'rtw-blocks' : undefined}>
+        <StepBlocks stepKey={open} prefer={open === 'tna' ? (role === 'qc' ? 'QC' : 'The TNA') : undefined} className={view === 'blocks' ? 'rtw-blocks' : undefined}>
     {at('pack') && scoped !== 'sourcing' && <div className="rtw-full pb-3"><Section title="The ask" collapsible={false} right={<span className="pill role-design">Category</span>}>
       {editable ? <div className="grid gap-2.5 py-1" style={{ gridTemplateColumns: 'repeat(4,1fr)' }}>
         <Field label="Order qty"><Input type="number" value={qty} onChange={e => setQty(e.target.value)} /></Field>
@@ -171,6 +172,7 @@ export function RtwRequirement({ o, initial, scope }: { o: ProductionOrder; init
 
     {at('plan') && <div className="rtw-full"><TnaPlanSection o={o} merchant={merchant} /></div>}
 
+    {at('tna') && role === 'qc' && <div className="rtw-full"><QcReference o={o} onOpenRequirement={() => panel('pack')} /></div>}
     {at('tna') && o.poNo && <div className="rtw-full"><QcChecksSection o={o} qc={qc} /></div>}
     {/* 26 Nov 2026: QC sees only its checks and remarks on this step, not the factory's whole TNA */}
     {at('tna') && role !== 'qc' && <Section title="The TNA" collapsible={false} right={<Pill tone={o.status === 'Closed' ? 'neutral' : r.risk === 'on-track' ? 'good' : r.risk === 'delayed' || r.risk === 'critical' ? 'risk' : 'warn'}>{o.poNo ? (o.status === 'Closed' ? 'delivered' : `${st.stage}${r.bufferDays != null && r.bufferDays < 0 ? ` · ${-r.bufferDays}d late` : ''}`) : 'after the PO'}</Pill>}>

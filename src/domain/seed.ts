@@ -9,7 +9,7 @@
 import type { PoDoc, TransferNote, PoInvoice, LostSale, SwatchBookRequest, CreditEntry, OptionRequest, RequestOption, ConceptFabricOption, FabricBrief, ReturnCase, StockWriteOff, FitSample, Grn, Attachment, Concept, Block, Db, Escalation, Fabric, ProductionOrder, RtwOption, Vendor, GarmentCategory, Thread, Comment, RoleId, CustomerOrder, StockRequest, Launch, ProductionPlan, ExtraFabricRequest, FactoryOutput, Scan, SwatchBook, TrimItem, StockTransfer, FabricQuote, FabricPo, SampleRound , PlanningReview, RequirementPack, PrepStep, PrepEvent, SwatchDispatch } from './types';
 import { mainSizesOf, FIT_SAMPLE_FITS, FIT_SAMPLE_SIZES, SHEET_OPTIONS, MEASUREMENTS, defaultSpec, defaultPattern, PEOPLE, SIZE_SETS, MERCHANDISERS, DELAY_REASONS, RTW_SUBCATS, RANGES, STORES, isBottoms, BOTTOM_SIZES, SHIRT_SIZES, MTM_FITS, TRIM_MASTER, COLLAR_STYLES, POCKETS, EXTRA_FABRIC_REASONS, EXTRA_FABRIC_PANELS, PANEL_METRES, BOOK_EDITION, BIG_STORES, MTM_SWATCH_BOOKS } from './reference';
 import { REAL_MTM_FABRICS, REAL_BLOCKS, REAL_RTW_SHIRTS, REAL_RTW_BOTTOMS, REAL_MERCH, REAL_DROPS, REAL_STO } from './realdata';
-import { poDraftOf, supplyLinesOf, marketingDraftOf, poLedgerOf, directCostOf } from './rtwPack';
+import { poDraftOf, supplyLinesOf, marketingDraftOf, poLedgerOf, directCostOf, sendByOf } from './rtwPack';
 import { RTW_ONLY } from './edition';
 import { sourcingModeOf, buildMilestones, TODAY, addDays, iso, riskOf, coverageOf, defaultBom, defaultCosting, parseMentions, defaultLaunchPieces, daysBetween, consumptionFor, daysAgo, defaultMaterials, mintBespokeCode } from './engines';
 
@@ -1711,8 +1711,12 @@ orders.forEach((o, i) => { if (!o.poNo || !o.poDoc) return;
     const allGone = o.status === 'Closed' || (!!o.fabricReady && !!o.trimsReady) || !!o.invoice; const at = o.poDate!;
     const lines: TransferNote['lines'] = sup.map(x => { const idx = o.bom.findIndex(b => b.item === x.item); return { idx, item: x.item, unit: x.unit, rate: x.rate, bomQty: x.qty, sendQty: x.qty, rest: null, remark: null, sentOn: null, sentBy: null, invoiceNo: null, dropped: null, was: null }; }).filter(l => l.idx >= 0);
     const invs: PoInvoice[] = [];
-    lines.forEach((l, k) => { const kind = o.bom[l.idx]?.kind; const go = allGone || (kind === 'fabric' && i % 3 !== 0); if (!go) return;
-      const on = iso(addDays(at, kind === 'fabric' ? 3 : 6 + k)); const no = `BSC/INV/${4200 + inv++}`; const amount = Math.round(l.sendQty * l.rate);
+    lines.forEach((l, k) => { const kind = o.bom[l.idx]?.kind;
+      /* 26 Nov 2026: Desai sends by the send-by date (the TNA's Fabric or Trims ETA); only a few POs in the demo are past it */
+      const sb = sendByOf(o, kind); const due = !!sb.on && sb.late > 0;
+      const go = allGone || (kind === 'fabric' && i % 3 !== 0) || (due && (i % 6 !== 0 || sb.late > 8)); if (!go) return;
+      const planned = iso(addDays(at, kind === 'fabric' ? 3 : 6 + k)); const before = sb.on ? iso(addDays(sb.on, -2)) : planned;
+      const on = before < planned ? (before > at ? before : at) : planned; const no = `BSC/INV/${4200 + inv++}`; const amount = Math.round(l.sendQty * l.rate);
       l.sentOn = on; l.sentBy = 'Desai'; l.invoiceNo = no; l.shipmentNo = `SHP-${5100 + inv}`;
       invs.push({ id: `minv-${o.id}-${l.idx}`, doc: 'invoice', direction: 'bsc-to-factory', kind: kind === 'fabric' ? 'fabric' : 'trim', no, amount, what: `${l.item}: ${l.sendQty} ${l.unit} sent by BSC · shipment SHP-${5100 + inv}`, file: `${no.replace(/\//g, '-')}.pdf`, on, by: 'Desai', note: 'mailed when Desai sent it', lines: [{ item: l.item, qty: l.sendQty, unit: l.unit, rate: l.rate, amount }], mailedTo: MAIL(o), mailedOn: on }); });
     const n = ++tn; o.transfers = [{ id: `tn-${o.id}`, no: `BSC/TN/${2200 + n}`, on: at, lines, sentOn: lines.every(l => l.sentOn) ? lines.reduce((a, l) => (l.sentOn! > a ? l.sentOn! : a), at) : null, by: lines.every(l => l.sentOn) ? 'Desai' : null, invoiceNo: null, mail: null, dispatch: null }];
