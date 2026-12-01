@@ -107,7 +107,7 @@ B1 --> B
 B -- "yes" --> B2["Planned dates saved on the TNA"]
 C -- "factory itself" --> C2["Factory orders its own fabric and trims;<br/>merchant logs the factory's PO and the inward<br/>on each item line"]
 C -- "nominated vendor" --> C2
-C -- "BSC" --> C0["<b>Desai sends each material one by one</b><br/>adds the shipment number and marks it sent"]
+C -- "BSC" --> C0["<b>Desai sends each material one by one</b><br/>by its send-by date (Fabric or Trims ETA on the TNA);<br/>late ones show in red at the top of his list;<br/>adds the shipment number and marks it sent"]
 C0 --> C0B["PLM makes that material's invoice and mails it<br/>to the factory, merchant, production and finance;<br/>logged under the PO's invoices and notes"]
 C0B --> C1["Factory receives the fabric and trims;<br/>merchant updates each item line in PLM<br/>(who gets it there, ordered, at the factory, short)"]
 C1 --> D{"Every colour checked:<br/>quality ok and qty enough?"}
@@ -140,7 +140,7 @@ C -- "yes" --> C1["Merchant enters the revised date<br/>and the reason, as per t
 C1 --> C2["PLM asks which later steps move:<br/>all, only the ones picked, or none;<br/>delay shows on the dashboard"]
 C2 --> B
 C -- "no" --> D{"QC due at this step?<br/>(five QC points on the TNA)"}
-D --> QV["<b>QC opens only its checks</b><br/>not the whole TNA: the checklist,<br/>technical and aesthetic remarks,<br/>and a QC file if needed"]
+D --> QV["<b>QC opens only its checks</b><br/>not the whole TNA: the checklist,<br/>technical and aesthetic remarks,<br/>and a QC file if needed;<br/>beside it, what to check against:<br/>the requirement, fabric info,<br/>tech pack and trim card"]
 QV --> E{"QC passed?"}
 E -- "failed, with remarks" --> F["Remarks (and the QC file, if any) go to the<br/>factory and the merchant; factory corrects it;<br/>merchant sends it for QC again"]
 F --> E

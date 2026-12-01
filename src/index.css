@@ -1340,3 +1340,6 @@ table.fab-t tfoot td { border-top: 1.5px solid var(--line); background: var(--su
 .qcr-row { display: flex; gap: 10px; font-size: 12.5px; line-height: 1.4; } .qcr-row > span { flex: 0 0 92px; color: var(--ink-faint); } .qcr-row > b { font-weight: 500; color: var(--ink); min-width: 0; overflow-wrap: anywhere; }
 @media (max-width: 900px) { .qcr { grid-template-columns: 1fr; } }
 .qcr-row .vlink { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* dispatch in one place (1 Dec 2026): three numbered documents, then one send */
+.disp-n { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--accent, #4338ca); color: #fff; font-size: 10.5px; font-weight: 700; margin-right: 6px; vertical-align: 1px; }
+.disp-send { margin-top: 10px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface-2, #f6f5fb); }

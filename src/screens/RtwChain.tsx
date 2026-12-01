@@ -681,7 +681,7 @@ export const QC_POINT_LABEL = Object.fromEntries(QC_POINTS.map(p => [p.key, p.la
    25 Nov 2026: the merchandiser adds the invoice, the packing list and the e-way bill against the PO number.
    A PO can go in part shipments; each dispatch has its own set and its own mail to Prince. */
 const FileField = ({ label, value, set, ph }: { label: string; value: string; set: (v: string) => void; ph: string }) =>
-  <Field label={label}><div className="flex gap-1.5 items-center"><label className="file-btn"><input type="file" accept=".pdf,.jpg,.png" onChange={e => { const f = e.target.files?.[0]; if (f) set(f.name); }} />Attach</label><Input value={value} onChange={e => set(e.target.value)} placeholder={ph} style={{ flex: 1 }} /></div></Field>;
+  <Field label={label}><div className="flex gap-1.5 items-center"><label className="file-btn"><input type="file" accept=".pdf,.jpg,.png" onChange={e => { const f = e.target.files?.[0]; if (f) set(f.name); }} />Upload</label><Input value={value} onChange={e => set(e.target.value)} placeholder={ph} style={{ flex: 1 }} /></div></Field>;
 function DispatchDocsView({ d, n, of }: { d: NonNullable<ProductionOrder['invoice']>; n: number; of: number }) {
   return <div className="disp-docs">
     <div className="flex items-center gap-2 flex-wrap pb-1"><b className="text-[13px]">{of > 1 ? `Part shipment ${n}` : 'Dispatch'}</b><span className="mono text-[12px]" style={faint}>against {d.poNo ?? '—'}</span><span className="text-[12px]" style={faint}>· {packedPcsOf(d)} pcs · {d.by} · {fmtDate(d.uploadedOn)}</span>
@@ -704,39 +704,45 @@ export function InvoiceSection({ o, merchant }: { o: ProductionOrder; merchant: 
   const plTotal = Number(plPcs) || 0; const part = all.length + (inv && !inv.mailedOn ? 0 : 1);
   const ready = !!no.trim() && !!plTotal && !!plFile.trim() && !!ew.trim() && !!ewFile.trim();
   const canAddPart = merchant && !!inv?.mailedOn && left > 0 && o.status !== 'Closed';
-  const showForm = merchant && disp && (!inv || adding);
+  const showForm = merchant && o.status !== 'Closed' && (!inv || adding);   // 1 Dec 2026: open as soon as the PO is raised; adding the documents logs the dispatch
+  const mailTo = ['prince@bombayshirts.com']; const mailCc = invoiceMailOf(db, o).cc;
   const reset = () => { setNo(''); setInvOn(''); setFile(''); setPlFile(''); setEw(''); setEwOn(''); setEwTill(''); setEwFile(''); setAdding(false); };
   return <Section title="Dispatched · documents against the PO" collapsible={false} right={<Pill tone={inv?.mailedOn && left === 0 ? 'good' : inv || disp ? 'warn' : 'neutral'}>{!inv ? (disp ? `dispatched ${fmtDate(disp)} · documents to add` : 'not dispatched yet') : !inv.mailedOn ? 'documents added · to send to Prince' : left > 0 ? `${sent} of ${ordered} pcs sent · ${all.length} shipment${all.length === 1 ? '' : 's'}` : `all ${sent} pcs sent${all.length > 1 ? ` in ${all.length} shipments` : ''}`}</Pill>}>
     {all.map((d, i) => <DispatchDocsView key={i} d={d} n={i + 1} of={all.length} />)}
     {inv && !inv.mailedOn && <div className="pt-2"><MailCard label="Invoice, packing list and e-way bill · to the warehouse" mail={{ ...invoiceMailOf(db, o), ...(inv.mail ?? {}), to: inv.mailedTo.length ? inv.mailedTo : (inv.mail?.to ?? invoiceMailOf(db, o).to) }} sentOn={inv.mailedOn} sendLabel="Send to Prince ✉" onSend={merchant ? m => mailInvoice(o.id, { to: m.to, cc: m.cc, subject: m.subject, body: m.body }) : undefined} /></div>}
     {inv && !inv.mailedOn && !merchant && <div className="pt-2"><ActsBy role="merchandiser" does="sends the documents to Prince" /></div>}
     {inv?.mailedOn && left > 0 && !adding && <div className="text-[12.5px] pt-2" style={soft}>{left} pcs not dispatched yet. When the factory sends the balance, the merchandiser adds it as the next part shipment.{canAddPart && <> <Button size="sm" onClick={() => { setPlPcs(String(left)); setAmt(String(left * rate)); setAdding(true); }}>Add part shipment {part}</Button></>}</div>}
-    {!inv && !disp && <div className="text-[12.5px] py-1" style={soft}>When the factory dispatches, the merchandiser adds the invoice, the packing list and the e-way bill against the PO here, and PLM mails them to Prince. A PO can go in part shipments.</div>}
+    {!inv && !disp && !showForm && <div className="text-[12.5px] py-1" style={soft}>When the factory dispatches, the merchandiser adds the invoice, the packing list and the e-way bill against the PO here, and PLM mails them to Prince. A PO can go in part shipments.</div>}
     {!inv && disp && !merchant && <ActsBy role="merchandiser" does="adds the invoice, packing list and e-way bill against the PO; PLM mails them to Prince" />}
     {showForm && <div className={all.length ? 'pt-3' : ''}>
-      <div className="flex items-center gap-2 flex-wrap pb-1 text-[12.5px]"><b>{part > 1 ? `Part shipment ${part}` : 'Dispatch'}</b><span style={faint}>against</span><span className="pill mono">{o.poNo}</span>{o.poGroup && <span style={faint}>· the same PO number covers the other requirements on it</span>}</div>
-      <div className="cap pt-1">Invoice</div>
+      <div className="flex items-center gap-2 flex-wrap pb-1 text-[12.5px]"><b>{part > 1 ? `Part shipment ${part}` : disp ? 'The factory has dispatched' : 'When the factory dispatches'}</b><span style={faint}>· add the three documents against</span><span className="pill mono">{o.poNo}</span><span style={faint}>and send them to Prince, all from here</span></div>
+      <div className="cap pt-1"><span className="disp-n">1</span>Invoice</div>
       <div className="grid gap-2 py-1" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))' }}>
         <Field label="Invoice no."><Input value={no} onChange={e => setNo(e.target.value)} placeholder="INV-2611" /></Field>
         <Field label="Invoice date"><Input type="date" value={invOn} onChange={e => setInvOn(e.target.value)} /></Field>
         <Field label="Amount (₹)"><Input type="number" value={amt} onChange={e => setAmt(e.target.value)} /></Field>
         <FileField label="Invoice file" value={file} set={setFile} ph="invoice.pdf" />
       </div>
-      <div className="cap pt-1">Packing list</div>
+      <div className="cap pt-1"><span className="disp-n">2</span>Packing list</div>
       <div className="grid gap-2 py-1" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))' }}>
         <FileField label="Packing list · PDF" value={plFile} set={setPlFile} ph="packing-list.pdf" />
         <Field label="Pieces in this dispatch" hint={part > 1 ? `${left} pcs still to come on the PO` : `${ordered} pcs on the PO`}><Input type="number" min={0} value={plPcs} onChange={e => setPlPcs(e.target.value)} /></Field>
       </div>
-      <div className="cap pt-1">E-way bill</div>
+      <div className="cap pt-1"><span className="disp-n">3</span>E-way bill</div>
       <div className="grid gap-2 py-1" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))' }}>
         <Field label="E-way bill no."><Input value={ew} onChange={e => setEw(e.target.value)} placeholder="12-digit number" /></Field>
         <Field label="Generated on"><Input type="date" value={ewOn} onChange={e => setEwOn(e.target.value)} /></Field>
         <Field label="Valid till"><Input type="date" value={ewTill} onChange={e => setEwTill(e.target.value)} /></Field>
         <FileField label="E-way bill file" value={ewFile} set={setEwFile} ph="eway-bill.pdf" />
       </div>
-      <div className="pt-1 flex gap-2 items-center"><Button variant="primary" disabled={!ready} onClick={() => { uploadInvoice(o.id, { no: no.trim(), amount: Number(amt) || 0, file: file.trim() || null, invoiceOn: fromDateInput(invOn), eway: { no: ew.trim(), on: fromDateInput(ewOn), validTill: fromDateInput(ewTill), file: ewFile.trim() }, packingList: [], packingFile: plFile.trim(), packedPcs: plTotal }); reset(); }}>Add against {o.poNo}</Button>
-        {adding && <Button variant="ghost" onClick={reset}>Cancel</Button>}
-        {!ready && <span className="text-[12px]" style={faint}>invoice no., packing list and e-way bill are needed</span>}</div>
+      <div className="disp-send">
+        <div className="text-[12px]"><span style={faint}>Goes to</span> <b>Prince</b> <span className="mono" style={faint}>{mailTo.join(', ')}</span> <span style={faint}>· cc {mailCc.join(', ')} · with the invoice, packing list and e-way bill attached</span></div>
+        <div className="flex gap-2 items-center flex-wrap pt-2">
+          <Button variant="primary" disabled={!ready} onClick={() => { uploadInvoice(o.id, { no: no.trim(), amount: Number(amt) || 0, file: file.trim() || null, invoiceOn: fromDateInput(invOn), eway: { no: ew.trim(), on: fromDateInput(ewOn), validTill: fromDateInput(ewTill), file: ewFile.trim() }, packingList: [], packingFile: plFile.trim(), packedPcs: plTotal }); mailInvoice(o.id); reset(); }}>Send to Prince ✉</Button>
+          <Button disabled={!ready} onClick={() => { uploadInvoice(o.id, { no: no.trim(), amount: Number(amt) || 0, file: file.trim() || null, invoiceOn: fromDateInput(invOn), eway: { no: ew.trim(), on: fromDateInput(ewOn), validTill: fromDateInput(ewTill), file: ewFile.trim() }, packingList: [], packingFile: plFile.trim(), packedPcs: plTotal }); reset(); }}>Save, send later</Button>
+          {adding && <Button variant="ghost" onClick={reset}>Cancel</Button>}
+          {!ready && <span className="text-[12px]" style={{ color: 'var(--warn)' }}>to send: {[!no.trim() && 'invoice no.', !plFile.trim() && 'packing list', !plTotal && 'pieces', !ew.trim() && 'e-way bill no.', !ewFile.trim() && 'e-way bill file'].filter(Boolean).join(', ')}</span>}
+        </div></div>
     </div>}
   </Section>;
 }
