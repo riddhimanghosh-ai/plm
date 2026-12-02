@@ -408,7 +408,7 @@ export function CutRatioTrail({ o, edit }: { o: ProductionOrder; edit?: EditRow 
     </div>; })}</>;
 }
 
-export function FabricFinalisationSection({ o, bare, columns, part, onGiven }: { o: ProductionOrder; bare?: boolean; columns?: React.ReactNode; part?: 'sourcing' | 'factory'; onGiven?: () => void }) {
+export function FabricFinalisationSection({ o, bare, columns, part, onGiven, usableM }: { o: ProductionOrder; bare?: boolean; columns?: React.ReactNode; part?: 'sourcing' | 'factory' | 'cut'; onGiven?: () => void; usableM?: number | null }) {
   const { db, role, saveFabricDetails, markFabricSent, confirmFabricReceipt, askCutRatio, giveCutRatio, sendCutRatio, reviseCutRatio } = useApp();
   const [revising, setRevising] = useState(false);
   const st = fabricStateOf(o);
@@ -426,8 +426,11 @@ export function FabricFinalisationSection({ o, bare, columns, part, onGiven }: {
   const faint = { color:'var(--ink-faint)' } as const;
   const nameOf = (id: string | null) => db.vendors.find(v => v.id === id)?.name ?? '—';
   const fs = o.fabricSupply;
+  const usable = usableM ?? fs?.receipt?.metresOk ?? null;
+  /* part 'cut': only the cut ratio, inside the cloth-at-the-factory card (the table above already shows the cloth sent and counted) */
+  const cutOnly = part === 'cut';
   const body = <>
-      {part !== 'factory' && <>{columns}
+      {part !== 'factory' && !cutOnly && <>{columns}
       {st.key === 'vendor-sources' && <div className="py-1 text-[12.5px]" style={faint}>The factory buys its own cloth for this style — nothing for sourcing to send.</div>}
       {st.key === 'drafting' && <div className="py-1 text-[12.5px]" style={faint}>Sourcing starts the day design sends the request.</div>}
       {/* before the fabric PO: one vendor against the cloth, design pushes the PO — exactly as for an MTM fabric */}
@@ -453,7 +456,7 @@ export function FabricFinalisationSection({ o, bare, columns, part, onGiven }: {
         </>}
         </>}
         {part !== 'sourcing' && o.sourcing?.fabricPo && <>
-        <div className="pt-2" style={{ borderTop: part === 'factory' ? undefined : '1px solid var(--line-soft)' }}>
+        {!cutOnly && <div className="pt-2" style={{ borderTop: part === 'factory' ? undefined : '1px solid var(--line-soft)' }}>
           <div className="flex gap-2 flex-wrap items-center text-[12.5px]">
             <Pill tone="good">{`fabric PO ${fmtDate(o.sourcing.fabricPo.on)}`}</Pill>
             <Pill tone={fs?.sentToFactoryOn ? 'good' : 'neutral'}>{fs?.sentToFactoryOn ? `sent to ${nameOf(o.vendorId)} ${fmtDate(fs.sentToFactoryOn)} · ${fs.metresSent ?? '—'} m` : 'not sent to the factory'}</Pill>
@@ -473,10 +476,10 @@ export function FabricFinalisationSection({ o, bare, columns, part, onGiven }: {
             </div>
           </div> : <ActsBy role="merchandiser" does="counts the cloth in at the factory — usable and damaged" />)}
           {fs?.receipt?.note && <div className="text-[11.5px] pt-1" style={faint}>factory note: {fs.receipt.note} · {fs.receipt.by}</div>}
-        </div>
+        </div>}
         {/* short → cut ratio */}
-        {(st.key === 'short' || st.cr) && <div className="pt-2 mt-2" style={{ borderTop:'1px solid var(--line-soft)' }}>
-          <div className="label">Cut ratio</div>
+        {(st.key === 'short' || st.cr) && <div className={cutOnly ? '' : 'pt-2 mt-2'} style={cutOnly ? undefined : { borderTop:'1px solid var(--line-soft)' }}>
+          {!cutOnly && <div className="label">Cut ratio</div>}
           {st.key === 'short' && <div className="pb-2"><Note tone="risk">{st.short} m short of the {st.need} m the order needs. Two ways out, either one needs design's say: ask design for a modified ratio, or propose to cut short with what is there. (Or sourcing tops up the cloth.)</Note>
             {(isProd || isFactory) ? <>
               {!cutShort && <div className="flex gap-2 items-end pt-2 flex-wrap"><div style={{ flex:'1 1 240px' }}><Field label="Why"><Input value={reason} onChange={e => setReason(e.target.value)} placeholder={`fabric short by ${st.short} m — ${fs?.receipt?.metresDamaged ? `${fs.receipt.metresDamaged} m damaged` : 'mill sent less'}`} /></Field></div>
@@ -490,14 +493,14 @@ export function FabricFinalisationSection({ o, bare, columns, part, onGiven }: {
                   <Button size="sm" variant="ghost" onClick={() => setCutShort(false)}>Cancel</Button></div>
               </div>}
             </> : <ActsBy role={['production', 'merchandiser']} does="asks design for a modified ratio or proposes a cut-short; sourcing can top the cloth up instead" />}</div>}
-          {(() => { const allow = o.costing.consumption ? Math.floor((fs?.receipt?.metresOk ?? 0) / o.costing.consumption) : null;
+          {(() => { const allow = o.costing.consumption && usable != null ? Math.floor(usable / o.costing.consumption) : null;
             const openBase = Object.fromEntries(o.sizeBreakup.map(x => [x.size, st.cr?.proposedBreakup?.find(p => p.size === x.size)?.qty ?? st.cr?.originalBreakup.find(p => p.size === x.size)?.qty ?? x.qty]));
             const givenBase = Object.fromEntries((st.cr?.given?.breakup ?? []).map(x => [x.size, x.qty]));
             const ed: EditRow | null = st.key === 'ratio-asked' && isDesign ? { label: 'New', who: `you · ${RTW_ONLY ? 'category' : 'design'}`, values: ratio, base: openBase, onChange: (c, v) => setRatio(r => ({ ...r, [c]: v })), allow, on: 'open' }
               : isDesign && st.cr?.given && revising ? { label: 'Change to', who: 'you', values: ratio, base: givenBase, onChange: (c, v) => setRatio(r => ({ ...r, [c]: v })), allow, on: 'given' } : null;
             return <CutRatioTrail o={o} edit={ed} />; })()}
           {st.key === 'ratio-asked' && (isDesign ? <div className="pt-1">
-            <div className="text-[11.5px] pb-1.5" style={faint}>Type the new quantity for each size in the New row. {fs?.receipt?.metresOk != null ? `${fs.receipt.metresOk} m of cloth is usable at the factory${o.costing.consumption ? `, about ${Math.floor((fs.receipt.metresOk) / o.costing.consumption)} pcs` : ''}.` : ''}</div>
+            <div className="text-[11.5px] pb-1.5" style={faint}>Type the new quantity for each size in the New row. {usable != null ? `${usable} m of cloth is usable at the factory${o.costing.consumption ? `, enough for about ${Math.floor(usable / o.costing.consumption)} pcs` : ''}.` : ''}</div>
             <div className="flex gap-2 items-center flex-wrap"><Button size="sm" variant="primary" onClick={() => { giveCutRatio(o.id, o.sizeBreakup.map(x => ({ size: x.size, qty: Number(ratio[x.size] ?? st.cr?.proposedBreakup?.find(p => p.size === x.size)?.qty ?? x.qty) || 0 }))); onGiven?.(); }}>{st.cr?.kind === 'cut-short' ? 'Approve the cut-short' : 'Give this cut ratio'}</Button>{st.cr?.kind === 'cut-short' && <span className="text-[11.5px]" style={faint}>change any size before approving if the mix should differ</span>}</div>
           </div> : <ActsBy role="design" does="gives the new size-wise quantities for the cloth that is there" />)}
           {st.key === 'ratio-given' && (isProd ? <div className="pt-1"><Button size="sm" variant="primary" onClick={() => sendCutRatio(o.id)}>Send the new {st.cr?.kind === 'cut-short' ? 'cut-short' : 'ratio'} to {nameOf(o.vendorId)}</Button></div> : <ActsBy role="production" does={`sends the new ${st.cr?.kind === 'cut-short' ? 'cut-short' : 'cut ratio'} to the factory`} />)}

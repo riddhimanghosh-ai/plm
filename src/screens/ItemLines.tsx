@@ -52,14 +52,16 @@ export function ItemLinesSection({ o, merchant, children }: { o: ProductionOrder
           <td><div className="flex items-center gap-2"><span className="il-kind">{KIND[r.l.kind] ?? r.l.kind}</span><b className="text-[13px]">{r.l.item}</b></div>{r.l.spec && <div className="text-[11.5px] pt-0.5" style={faint}>{r.l.spec}</div>}</td>
           <td><span className={`pill ${WHO_CLASS[r.who]}`}>{WHO_LABEL[r.who]}</span>{vendor && <div className="text-[11.5px] pt-1" style={faint}>from {vendor}</div>}</td>
           <td className="num">{r.need > 0 ? <><b>{r.need.toLocaleString('en-IN')}</b> {r.unit}<div className="text-[11px]" style={faint}>{`${r.l.qtyPerPc} ${r.unit}/pc`}</div></> : <span className="text-[12px]" style={faint}>as per the BOM</span>}</td>
-          <td>{(r.got != null ? <span className="il-got" style={{ color: r.got < r.need ? 'var(--risk)' : 'var(--good)' }}><b>{r.got < r.need ? '✗' : '✓'} {r.got.toLocaleString('en-IN')} {r.unit}</b>{r.got < r.need && <div className="text-[11.5px]">{(r.need - r.got).toLocaleString('en-IN')} {r.unit} short</div>}</span>
+          <td>{(r.got != null ? <span className="il-got" style={{ color: r.need > 0 && r.got < r.need ? 'var(--risk)' : 'var(--good)' }}><b>{r.need > 0 && r.got < r.need ? '✗' : '✓'} {r.got.toLocaleString('en-IN')} {r.unit}</b>{r.need > 0 && r.got !== r.need && <div className="text-[11.5px]">{Math.abs(r.need - r.got).toLocaleString('en-IN')} {r.unit} {r.got < r.need ? 'short' : 'extra'}</div>}</span>
             : r.state === 'received' ? <b style={{ color: 'var(--good)' }}>✓ Yes</b>
             : r.label.includes(' in · ') ? <span style={{ color: 'var(--warn)' }}><b>Part</b><div className="text-[11.5px]">{r.label}</div></span>
             : <span style={faint}><b>No</b> · not yet</span>)}
             {r.on && (r.state === 'received' || r.state === 'short') && <div className="text-[11px]" style={faint}>on {fmtDate(r.on)}</div>}</td>
-          <td><div className="flex items-center gap-2 flex-wrap"><Pill tone={st.tone}>{st.word}</Pill>{r.label !== st.word && <span className="text-[12.5px]">{r.label}</span>}</div>
-            <div className="text-[11.5px] pt-0.5" style={faint}>{[r.on && r.state !== 'ordered' && r.state !== 'late' ? fmtDate(r.on) : null, fb?.receivedOn && r.who !== 'bsc' && fb.poNo ? `factory PO ${fb.poNo}` : null, r.detail].filter(Boolean).join(' · ')}</div>
-            {r.state === 'short' && <div className="text-[11.5px] pt-0.5" style={{ color: 'var(--risk)' }}>{r.need - (r.got ?? 0)} {r.unit} short{openCr ? ' · new cut ratio asked' : ''}</div>}
+          <td><Pill tone={st.tone}>{st.word}</Pill>
+            {(() => { const done = r.state === 'received' || r.state === 'short';
+              const bits = done ? [fb?.poNo && r.who !== 'bsc' ? `factory PO ${fb.poNo}` : null, r.detail] : [r.label !== st.word ? r.label : null, r.on && r.state !== 'ordered' && r.state !== 'late' ? fmtDate(r.on) : null, fb?.poNo ? `factory PO ${fb.poNo}` : null, r.detail];
+              const t = bits.filter(Boolean).join(' · '); return t ? <div className="text-[11.5px] pt-1" style={faint}>{t}</div> : null; })()}
+            {r.state === 'short' && openCr && <div className="text-[11.5px] pt-1" style={{ color: 'var(--risk)' }}>new cut ratio asked ↓</div>}
           <div className="pt-1">{canLog ? <Button size="sm" variant={isOpen ? 'ghost' : undefined} onClick={() => edit(r.idx)}>{isOpen ? 'Close' : r.who === 'bsc' ? 'Count it in' : r.state === 'to-order' ? 'Log the order' : 'Log received'}</Button>
             : r.state === 'short' && merchant && !openCr ? <Button size="sm" onClick={() => { const k = Math.max(0, Math.min(1, (r.got ?? 0) / Math.max(1, r.need))); askCutRatio(o.id, `${r.l.item} short at the factory: ${r.got} of ${r.need} ${r.unit}`, 'cut-short', o.sizeBreakup.map(x => ({ size: x.size, qty: Math.floor(x.qty * k) })), r.l.kind === 'fabric' ? 'fabric-short' : 'trim-short'); }}>Ask for a new cut ratio</Button> : null}</div></td>
         </tr>,
