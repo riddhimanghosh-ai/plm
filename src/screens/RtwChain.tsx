@@ -592,18 +592,22 @@ function PoHistorySection({ o }: { o: ProductionOrder }) {
 
 /* ── 4. the TNA form: planned dates back from the factory, through the merchandiser ── */
 export function TnaPlanSection({ o, merchant }: { o: ProductionOrder; merchant: boolean }) {
-  const { submitTnaPlan } = useApp();
+  const { submitTnaPlan, skipMilestone } = useApp();
   const [plans, setPlans] = useState<Record<string, string>>(() => Object.fromEntries(o.milestones.map(m => [m.key, dateInput(m.plan)])));
-  const live = o.milestones.filter(m => !m.skipped); const tp = o.tnaPlan;
+  /* 2 Dec 2026: every step on this PO's plan shows; the merchandiser can mark one not needed here, or bring it back */
+  const rows = o.milestones.filter(m => !m.na); const live = rows.filter(m => !m.skipped); const tp = o.tnaPlan;
   if (!o.poNo) return <Section title="TNA · planned dates" collapsible={false}><div className="text-[12.5px] py-1" style={faint}>The TNA form goes out with the PO; the factory fills a planned date for every step.</div></Section>;
   const done = !!tp?.submittedOn;
   return <Section title="TNA form · planned dates" collapsible={false} right={<Pill tone={done ? 'good' : daysAgo(tp?.sentOn ?? o.poDate!) > 3 ? 'risk' : 'warn'}>{done ? `submitted ${fmtDate(tp!.submittedOn)}${tp!.by ? ` · ${tp!.by}` : ''}` : `owed · sent ${fmtDate(tp?.sentOn ?? o.poDate)}${daysAgo(tp?.sentOn ?? o.poDate!) > 0 ? ` · ${daysAgo(tp?.sentOn ?? o.poDate!)}d ago` : ''}`}</Pill>}>
     <div className="text-[12.5px] pb-2" style={soft}>{done ? 'The planned date for every step, as the factory returned them. Revised and actual dates are logged on the TNA from here.' : 'Only the planned dates, one per step. The template dates are a starting point; the factory returns its own through the merchandiser.'}</div>
     <div style={{ overflowX: 'auto' }}><table className="t compact">
-      <thead><tr><th>#</th><th>Step</th><th>Planned</th><th>Owner</th></tr></thead>
-      <tbody>{live.map((m, i) => <tr key={m.key}><td className="mono text-[11px]" style={faint}>{String(i + 1).padStart(2, '0')}</td><td className="font-medium">{m.key}</td>
-        <td>{!done && merchant ? <Input type="date" value={plans[m.key] ?? ''} onChange={e => setPlans(x => ({ ...x, [m.key]: e.target.value }))} style={{ width: 140 }} /> : <span className="mono text-[12px]">{fmtDate(m.plan)}</span>}</td>
-        <td className="text-[11.5px]" style={soft}>{m.owner === 'qc' ? 'QC' : m.owner === 'sourcing' ? 'factory · fabric' : 'factory'}</td></tr>)}</tbody>
+      <thead><tr><th>#</th><th>Step</th><th>Planned</th><th>Owner</th><th>Needed?</th></tr></thead>
+      <tbody>{rows.map(m => { const i = live.indexOf(m); const off = !!m.skipped; return <tr key={m.key} className={off ? 'tna-off' : undefined}><td className="mono text-[11px]" style={faint}>{off ? '—' : String(i + 1).padStart(2, '0')}</td><td className="font-medium">{off ? <s style={faint}>{m.key}</s> : m.key}</td>
+        <td>{off ? <span className="text-[12px]" style={faint}>not needed{m.skipped?.by ? ` · ${m.skipped.by}` : ''}</span> : !done && merchant ? <Input type="date" value={plans[m.key] ?? ''} onChange={e => setPlans(x => ({ ...x, [m.key]: e.target.value }))} style={{ width: 140 }} /> : <span className="mono text-[12px]">{fmtDate(m.plan)}</span>}</td>
+        <td className="text-[11.5px]" style={soft}>{m.owner === 'qc' ? 'QC' : m.owner === 'sourcing' ? 'factory · fabric' : 'factory'}</td>
+        <td>{merchant && o.status !== 'Closed' && (!m.actual || off)
+          ? <label className="tna-need"><input type="checkbox" checked={!off} onChange={e => { if (!e.target.checked && !window.confirm(`Mark "${m.key}" not needed for ${o.poNo}? It drops off the TNA; you can add it back here.`)) return; skipMilestone(o.id, m.key, !e.target.checked); }} />{off ? 'add back' : 'needed'}</label>
+          : <span className="text-[12px]" style={faint}>{off ? 'not needed' : m.actual ? 'done' : 'needed'}</span>}</td></tr>; })}</tbody>
     </table></div>
     {!done && (merchant ? <div className="pt-2"><Button variant="primary" onClick={() => submitTnaPlan(o.id, Object.fromEntries(Object.entries(plans).filter(([, v]) => v).map(([k, v]) => [k, fromDateInput(v)!])))}>Submit the TNA form</Button></div> : <ActsBy role="merchandiser" does="returns the factory's planned dates" />)}
   </Section>;
