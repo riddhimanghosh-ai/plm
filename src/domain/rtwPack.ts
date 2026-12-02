@@ -93,7 +93,7 @@ export function targetReviseOpenOf(o: ProductionOrder): { open: boolean; flagged
 }
 
 /* ---- the mails PLM composes; nobody types them ---- */
-export type Mail = { to: string[]; cc: string[]; subject: string; body: string; attachments: string[] };
+export type Mail = { to: string[]; cc: string[]; subject: string; body: string; attachments: string[]; html?: string | null };   // html (2 Dec 2026): the formatted body when someone edited it
 const merch = (db: Db, o: ProductionOrder) => { const m = o.merchant ?? 'Nitin Singh'; const p = PEOPLE.find(x => x.name === m); return `${(p?.id ?? m.toLowerCase().replace(/\s+/g, '.'))}@merchandiser.example`; };
 export const vendorMail = (v: Vendor | undefined) => v?.email ?? `${(v?.id ?? 'factory')}@factory.example`;
 

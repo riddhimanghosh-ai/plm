@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import type { Mail } from '../domain/rtwPack';
 import type { MailFile } from '../domain/invoicePdf';
+import { RichMailEditor, textToHtml, cleanHtml } from './RichMailEditor';
 import { fmtDate } from '../domain/engines';
 
 const FROM = { name: 'Bombay Shirt Company · PLM', email: 'plm@bombayshirts.example' };
@@ -64,11 +65,11 @@ export function MailPreviewModal({ mail: mail0, sentOn, onClose, onSave, onSend,
           <label className="gm-c-row"><span>To</span><input value={toTxt} onChange={e => setToTxt(e.target.value)} placeholder="name@company.com, another@company.com" /></label>
           <label className="gm-c-row"><span>Cc</span><input value={ccTxt} onChange={e => setCcTxt(e.target.value)} placeholder="separate addresses with commas" /></label>
           <label className="gm-c-row"><span>Subject</span><input value={d.subject} onChange={e => setD(x => ({ ...x, subject: e.target.value }))} /></label>
-          <textarea className="gm-c-body" value={d.body} onChange={e => setD(x => ({ ...x, body: e.target.value }))} rows={18} />
+          <RichMailEditor key={`${edit}`} html={d.html ?? textToHtml(d.body)} onChange={(html, text) => setD(x => ({ ...x, html, body: text }))} />
           {fs ? <FilesBar fs={fs} edit={canEdit} set={setFs} /> : <div className="gm-c-att">{mail.attachments.map(a => <span key={a}>📎 {fileOf(a).name}</span>)}</div>}
           <div className="gm-c-acts"><button type="button" className="gm-save" disabled={!list(toTxt).length} onClick={() => { const m = final(); setMail(m); onSave?.(m); setEdit(false); }}>Save changes</button>
             {onSend && <button type="button" className="gm-save" disabled={!list(toTxt).length} onClick={() => { const m = final(); onSave?.(m); onSend(m, fs ?? undefined); onClose(); }}>{sendLabel ?? 'Send ✉'}</button>}
-            <button type="button" className="gm-cancel" onClick={() => { setD(mail0); setMail(mail0); onSave?.(mail0); setEdit(false); }}>Back to PLM's text</button>
+            <button type="button" className="gm-cancel" onClick={() => { const m0 = { ...mail0, html: null }; setD(m0); setMail(m0); onSave?.(m0); setEdit(false); }}>Back to PLM's text</button>
             <button type="button" className="gm-cancel" onClick={() => setEdit(false)}>Cancel</button></div>
         </section> :
         <section className="gm-read">
@@ -82,9 +83,9 @@ export function MailPreviewModal({ mail: mail0, sentOn, onClose, onSave, onSend,
             </div>
             <div className="gm-when">{sentOn ? `${fmtDate(sentOn)}, 10:12` : 'not sent yet'}<span aria-hidden> ☆ ↩ ⋮</span></div>
           </div>
-          <div className="gm-body">{mail.body.split('\n').map((ln, k) => /^[A-Z][A-Z &]+$/.test(ln.trim()) ? <div key={k} className="gm-h">{ln.charAt(0) + ln.slice(1).toLowerCase()}</div>
+          {mail.html ? <div className="gm-body gm-html" dangerouslySetInnerHTML={{ __html: cleanHtml(mail.html) }} /> : <div className="gm-body">{mail.body.split('\n').map((ln, k) => /^[A-Z][A-Z &]+$/.test(ln.trim()) ? <div key={k} className="gm-h">{ln.charAt(0) + ln.slice(1).toLowerCase()}</div>
             : /^https?:\/\//.test(ln.trim()) ? <div key={k}><span className="gm-link">{ln}</span></div>
-            : <div key={k} className={ln.startsWith('    ') ? 'gm-sub' : undefined}>{ln || '\u00a0'}</div>)}</div>
+            : <div key={k} className={ln.startsWith('    ') ? 'gm-sub' : undefined}>{ln || '\u00a0'}</div>)}</div>}
           {fs && <div className="gm-att"><div className="gm-att-h">{fs.length} attachment{fs.length === 1 ? '' : 's'} · click to open{canEdit ? ' · edit the mail to add or remove' : ''}</div><FilesBar fs={fs} edit={false} set={setFs} /></div>}
           {!fs && mail.attachments.length > 0 && <div className="gm-att">
             <div className="gm-att-h">{mail.attachments.length} attachment{mail.attachments.length === 1 ? '' : 's'} · Scanned by the mail service</div>

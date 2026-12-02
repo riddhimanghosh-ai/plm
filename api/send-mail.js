@@ -19,8 +19,10 @@ export async function POST(request) {
   const attached = new Set(files.map(f => f.filename));
   if (!subject || !body) return Response.json({ ok: false, error: 'A mail needs a subject and a body.' }, { status: 400 });
   const notAttached = att.filter(a => !attached.has(a));
+  /* the editor's formatted body; scripts, handlers and non-http links are stripped again here */
+  const rich = typeof m.html === 'string' && m.html.trim() ? m.html.slice(0, 60000).replace(/<(script|style|iframe|object|embed)[\s\S]*?<\/\1>/gi, '').replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '').replace(/(href|src)\s*=\s*("|')\s*(?!https?:|mailto:)[^"']*\2/gi, '') : null;
   const html = `<div style="font:14px/1.55 Arial,Helvetica,sans-serif;color:#222">
-    <div style="white-space:pre-wrap">${esc(body)}</div>
+    ${rich ? rich : `<div style="white-space:pre-wrap">${esc(body)}</div>`}
     ${notAttached.length ? `<p style="margin-top:14px;font-size:12px;color:#666">Also on PLM: ${esc(notAttached.join(', '))}</p>` : ''}
     <hr style="border:none;border-top:1px solid #e5e5e5;margin:22px 0 8px">
     <div style="font-size:11px;color:#999">BSC PLM prototype${m.label ? ` · ${esc(m.label)}` : ''}. Meant for ${esc(to.join(', ') || '—')}${cc.length ? `, cc ${esc(cc.join(', '))}` : ''}; sent only to the PLM team.</div></div>`;

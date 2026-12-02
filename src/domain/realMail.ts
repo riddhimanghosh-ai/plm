@@ -4,7 +4,7 @@ import type { Mail } from './rtwPack';
 import type { MailFile } from './invoicePdf';
 import { useAppStore } from '../store';
 
-export async function sendRealMail(mail: Pick<Mail, 'to' | 'cc' | 'subject' | 'body' | 'attachments'>, label?: string, files?: MailFile[]): Promise<void> {
+export async function sendRealMail(mail: Pick<Mail, 'to' | 'cc' | 'subject' | 'body' | 'attachments' | 'html'>, label?: string, files?: MailFile[]): Promise<void> {
   const toast = (t: string, tone?: 'ok' | 'warn') => useAppStore.getState().toast(t, tone);
   if (import.meta.env.DEV) { toast('Real mail goes only from the deployed RTW site, not from localhost.', 'warn'); return; }
   const size = (files ?? []).reduce((n, f) => n + f.content.length, 0);

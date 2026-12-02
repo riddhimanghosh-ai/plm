@@ -2,6 +2,7 @@
    Design picks each trim and packaging line from the trims master, so the
    same names run through stock, the trim card and the COGS sheet, and every
    line shows at once whether the unit holds enough for this order. */
+import { BomUpload } from './BomUpload';
 import { useState } from 'react';
 import { useApp } from '../store';
 import type { BomLine, TrimItem } from '../domain/types';
@@ -52,6 +53,9 @@ export function BomEditor({ lines, onChange, orderQty, editable = true, sourcing
       <Pill tone={short ? 'risk' : 'good'}>{short ? `${short} line${short === 1 ? '' : 's'} short at the unit for ${orderQty} pcs` : `stock covers ${orderQty} pcs`}</Pill>
       <span className="text-[11.5px]" style={{ color: 'var(--ink-faint)' }}>quantities are optional now; they are completed once a factory quotes</span>
     </div>
+    {editable && <BomUpload hasLines={lines.length > 0} onApply={(up, mode) => {
+      /* replace keeps the cloth line when the sheet has none: the cloth comes from the requirement */
+      if (mode === 'add') onChange([...lines, ...up]); else onChange(up.some(l => l.kind === 'fabric') ? up : [...lines.filter(l => l.kind === 'fabric'), ...up]); }} />}
     <div className="bom-sheet"><div className="bom-sheet-title" style={{ borderTop: 0 }}>Bill of materials</div>
     <div style={{ overflowX: 'auto' }}><table className="bom-sheet-t bom-form-t">
       <thead><tr><th>No.</th><th>Type</th><th>Item</th><th>Description</th><th className="num">Qty / pc</th><th>UOM</th><th>HSN</th><th className="num">Extra %</th><th className="num">For {orderQty} pcs</th><th>Stock</th>

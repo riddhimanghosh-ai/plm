@@ -33,7 +33,7 @@ export function MailCard({ mail, sentOn, label, onSend, sendLabel, files }: { ma
   const [seed, setSeed] = useState(mail.subject + mail.body + mail.to.join());
   const key = mail.subject + mail.body + mail.to.join(); if (key !== seed) { setSeed(key); setD(mail); }
   const cur = sentOn ? mail : d; const canEdit = !sentOn && !!onSend;
-  const edited = canEdit && (cur.subject !== mail.subject || cur.body !== mail.body || cur.to.join() !== mail.to.join() || cur.cc.join() !== mail.cc.join());
+  const edited = canEdit && (cur.subject !== mail.subject || cur.body !== mail.body || !!cur.html || cur.to.join() !== mail.to.join() || cur.cc.join() !== mail.cc.join());
   /* 25 Nov 2026: a sent mail is history — one line, opened on demand; a mail still to send stays open */
   const [folded, setFolded] = useState(!!sentOn);
   /* 2 Dec 2026: one send, from the card or from inside the mail window: PLM logs it, and the real mail goes with the real PDFs */
@@ -43,7 +43,7 @@ export function MailCard({ mail, sentOn, label, onSend, sendLabel, files }: { ma
   if (sentOn && folded) return <div className="dv2-fold"><button type="button" className="dv2-fold-h" onClick={() => setFolded(false)}><span aria-hidden>✉</span><b>{label}</b><span className="dv2-fold-line">sent {fmtDate(sentOn)} to {mail.to.length ? mail.to.join(', ') : 'no one'}{mail.attachments.length ? ` · ${mail.attachments.length} file${mail.attachments.length === 1 ? '' : 's'}` : ''}</span><span className="dv2-fold-go">Show ›</span></button></div>;
   return <div className={`mail-card v2${sentOn ? ' sent' : ''}`}>{sentOn && <button type="button" className="vlink text-[12px] float-right" style={{ margin: '10px 14px 0 0' }} onClick={() => setFolded(true)}>Hide ‹</button>}
     <div className="mail-h"><span className="mail-ic" aria-hidden>✉</span><b>{label}</b><Pill tone={sentOn ? 'good' : 'warn'}>{sentOn ? `sent ${fmtDate(sentOn)}` : 'not sent yet'}</Pill>{edited && <span className="text-[11.5px]" style={faint}>edited · PLM keeps what was sent</span>}
-      <span className="ml-auto flex items-center gap-2"><MailPreviewButton button mail={{ ...cur, attachments: mail.attachments }} sentOn={sentOn} label={canEdit ? 'Open and edit the mail' : 'Open the mail'} onSave={canEdit ? m => setD({ to: m.to, cc: m.cc, subject: m.subject, body: m.body, attachments: mail.attachments }) : undefined} onSend={canEdit ? doSend : undefined} sendLabel={sendLabel} getFiles={canEdit ? realFiles : undefined} onFiles={setAtt} />
+      <span className="ml-auto flex items-center gap-2"><MailPreviewButton button mail={{ ...cur, attachments: mail.attachments }} sentOn={sentOn} label={canEdit ? 'Open and edit the mail' : 'Open the mail'} onSave={canEdit ? m => setD({ to: m.to, cc: m.cc, subject: m.subject, body: m.body, html: m.html ?? null, attachments: mail.attachments }) : undefined} onSend={canEdit ? doSend : undefined} sendLabel={sendLabel} getFiles={canEdit ? realFiles : undefined} onFiles={setAtt} />
         {canEdit && <Button size="sm" variant="primary" disabled={!cur.to.length} onClick={() => doSend(cur)}>{sendLabel ?? 'Send ✉'}</Button>}</span></div>
     <table className="mail-t"><tbody>
       <tr><th>To</th><td>{cur.to.length ? cur.to.map(x => <span key={x} className="mail-chip">{x}</span>) : <span style={{ color: 'var(--warn)' }}>no one yet</span>}</td></tr>
