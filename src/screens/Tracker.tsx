@@ -335,7 +335,7 @@ const FLOW_LABEL: Record<FlowState, string> = { done: 'done', late: 'done late',
 
 export function MilestoneGrid({ o, editable, bare, dense }: { o: ProductionOrder; editable: boolean; bare?: boolean; dense?: boolean }) {
   const { setMilestone, skipMilestone } = useApp();
-  const [view, setView] = useState<'flow' | 'table'>('flow');
+  const [view, setView] = useState<'flow' | 'table'>(() => typeof window !== 'undefined' && window.innerWidth < 640 ? 'table' : 'flow');   // 2 Dec 2026: on a phone the TNA opens as a list
   const [open, setOpen] = useState<string | null>(null);
   /* 26 Nov 2026: clicking a block brings its editor into view, so the dates and remarks show without scrolling by hand */
   const wrap = useRef<HTMLDivElement>(null);

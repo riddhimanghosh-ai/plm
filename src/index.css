@@ -1404,3 +1404,20 @@ table.fab-t tfoot td { border-top: 1.5px solid var(--line); background: var(--su
 /* 2 Dec 2026: a TNA step marked not needed on the planned-dates form */
 .tna-off td { background: var(--surface-2); }
 .tna-need { display: inline-flex; gap: 6px; align-items: center; font-size: 12px; cursor: pointer; }
+
+/* 2 Dec 2026: phone fixes (≤ 640px) — nothing runs off the right edge; long lines wrap instead of being cut */
+@media (max-width: 640px) {
+  .drawer .step-thin { flex-wrap: wrap; white-space: normal; overflow: visible; gap: 4px 14px; padding: 8px 12px; }
+  .drawer .step-thin > span, .drawer .step-thin-next { flex: 1 1 100%; min-width: 0; margin-left: 0; white-space: normal; }
+  .step-blocks { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 4px; }
+  .step-block { flex: none; }
+  .tail-hint { display: none; }
+  .tail-bar { gap: 0; justify-content: space-between; } .tail-bar > button { padding-left: 6px; padding-right: 6px; min-width: 0; flex: 1 1 0; font-size: 12px; }
+  .app-main :has(> .seg) { max-width: 100%; min-width: 0; }
+  .tn-batch { padding: 10px; }
+  .gm-demo { flex-wrap: wrap; gap: 6px; font-size: 12px; }
+  .gm-c-acts { flex-wrap: wrap; gap: 8px; }
+  .rme-bar { gap: 0; padding: 4px 6px; } .rme-b { min-width: 28px; }
+  .gm-chip-in { min-width: 140px; }
+  .bom-up-box { padding: 10px; }
+}
