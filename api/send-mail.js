@@ -15,7 +15,7 @@ export async function POST(request) {
   let m; try { m = await request.json(); } catch { return Response.json({ ok: false, error: 'Bad request.' }, { status: 400 }); }
   const to = (m.to ?? []).slice(0, 20).map(String); const cc = (m.cc ?? []).slice(0, 20).map(String);
   const subject = String(m.subject ?? '').slice(0, 300); const body = String(m.body ?? '').slice(0, 20000); const att = (m.attachments ?? []).slice(0, 20).map(String);
-  const files = (Array.isArray(m.files) ? m.files : []).slice(0, 6).filter(f => f && typeof f.content === 'string' && f.content.length < 3_000_000).map(f => ({ filename: String(f.filename ?? 'file.pdf').slice(0, 120), content: f.content, encoding: 'base64', contentType: 'application/pdf' }));
+  const files = (Array.isArray(m.files) ? m.files : []).slice(0, 10).filter(f => f && typeof f.content === 'string' && f.content.length < 4_000_000).map(f => ({ filename: String(f.filename ?? 'file.pdf').slice(0, 120), content: f.content, encoding: 'base64' }));   // nodemailer infers the type from the file name
   const attached = new Set(files.map(f => f.filename));
   if (!subject || !body) return Response.json({ ok: false, error: 'A mail needs a subject and a body.' }, { status: 400 });
   const notAttached = att.filter(a => !attached.has(a));
