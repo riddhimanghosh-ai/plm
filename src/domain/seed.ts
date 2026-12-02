@@ -1714,7 +1714,8 @@ orders.forEach((o, i) => { if (!o.poNo || !o.poDoc) return;
     lines.forEach((l, k) => { const kind = o.bom[l.idx]?.kind;
       /* 26 Nov 2026: Desai sends by the send-by date (the TNA's Fabric or Trims ETA); only a few POs in the demo are past it */
       const sb = sendByOf(o, kind); const due = !!sb.on && sb.late > 0;
-      const go = allGone || (kind === 'fabric' && i % 3 !== 0) || (due && (i % 6 !== 0 || sb.late > 8)); if (!go) return;
+      const demo = o.id === 'ord-0157' && k < lines.length - 2;   // 2 Dec 2026: one PO with the cloth and most trims sent, for the factory to count in
+      const go = demo || allGone || (kind === 'fabric' && i % 3 !== 0) || (due && (i % 6 !== 0 || sb.late > 8)); if (!go) return;
       const planned = iso(addDays(at, kind === 'fabric' ? 3 : 6 + k)); const before = sb.on ? iso(addDays(sb.on, -2)) : planned;
       const on = before < planned ? (before > at ? before : at) : planned; const no = `BSC/INV/${4200 + inv++}`; const amount = Math.round(l.sendQty * l.rate);
       l.sentOn = on; l.sentBy = 'Desai'; l.invoiceNo = no; l.shipmentNo = `SHP-${5100 + inv}`;
