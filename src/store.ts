@@ -1538,8 +1538,10 @@ const touch = (fn: (db: Db) => void, msg?: string, tone: Toast['tone'] = 'ok') =
       touch(db => { const o = db.orders.find(x => x.id === orderId); if (!o || !items.length) return;
         const at = now(); const w = who(); const by = PEOPLE.find(p => p.name === w)?.role === 'materials' ? w : 'Desai';
         const no = nextSupplyInvoiceNo(db); const inv: { item: string; qty: number; unit: string; rate: number; amount: number }[] = [];
-        items.forEach(it => { const t = o.transfers?.find(x => x.id === it.transferId); const l = t?.lines.find(x => x.idx === it.idx); if (!t || !l || l.sentOn || l.dropped) return;
+        items.forEach(it => { const t = o.transfers?.find(x => x.id === it.transferId); const l = t?.lines.find(x => x.idx === it.idx && !x.sentOn && !x.dropped); if (!t || !l) return;
           l.sendQty = Math.max(0, Math.min(l.bomQty, it.qty)); l.sentOn = at; l.sentBy = by; l.shipmentNo = shipmentNo; l.dispatch = dispatch; l.invoiceNo = no; l.mail = mail;
+          /* the balance stays on Desai's list as its own line for the next shipment */
+          const left = Math.round((l.bomQty - l.sendQty) * 100) / 100; if (left > 0) t.lines.splice(t.lines.indexOf(l) + 1, 0, { ...l, bomQty: left, sendQty: left, sentOn: null, sentBy: null, shipmentNo: null, dispatch: null, invoiceNo: null, mail: null, was: null, balanceOf: l.bomQty });
           inv.push({ item: l.item, qty: l.sendQty, unit: l.unit, rate: l.rate, amount: Math.round(l.sendQty * l.rate) });
           if (o.bom[it.idx]?.kind === 'fabric' && o.fabricNominated) { o.fabricSupply = o.fabricSupply ?? { boughtOn: null, sentToFactoryOn: null, metresSent: null, receipt: null }; if (!o.fabricSupply.sentToFactoryOn) { o.fabricSupply.sentToFactoryOn = at; o.fabricSupply.metresSent = l.sendQty; } }
           if (t.lines.every(x => x.sentOn || x.dropped)) { t.sentOn = at; t.by = by; t.dispatch = dispatch; } });

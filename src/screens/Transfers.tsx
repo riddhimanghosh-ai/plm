@@ -176,7 +176,7 @@ export function MaterialSendList({ o, can }: { o: ProductionOrder; can: boolean 
   const [qty, setQty] = useState<Record<string, string>>({}); const [pick, setPick] = useState<Record<string, boolean>>({});
   const [ship, setShip] = useState(''); const [disp, setDisp] = useState('');
   if (!sl.rows.length) return <div className="text-[12.5px] py-1" style={faint}>Nothing on this PO is sent by BSC.</div>;
-  const keyOf = (t: TransferNote, idx: number) => `${t.id}-${idx}`;
+  const keyOf = (t: TransferNote, idx: number) => `${t.id}-${t.lines.findIndex(x => x.idx === idx && !x.sentOn && !x.dropped)}-${idx}`;
   const isPicked = (k: string) => pick[k] ?? true;
   const q = (k: string, l: { bomQty: number }) => Math.max(0, Math.min(l.bomQty, Number(qty[k] ?? l.bomQty) || 0));
   const going = sl.toSend.filter(({ t, l }) => isPicked(keyOf(t, l.idx)) && q(keyOf(t, l.idx), l) > 0);
@@ -202,13 +202,17 @@ export function MaterialSendList({ o, can }: { o: ProductionOrder; can: boolean 
         : <div className="flex items-center gap-2 flex-wrap"><Button variant="primary" disabled>Mark sent and mail ✉</Button><span className="text-[12px]" style={{ color: 'var(--warn)' }}>{!going.length ? 'tick at least one item' : 'add the shipment number'}; the mail shows here to check and edit before it goes</span></div>}</div>
     </div>}
     <div className="tn-wrap"><table className="t compact tn-t">
-      <thead><tr>{can && sl.toSend.length > 0 && <th style={{ width: 28 }} />}<th>Material</th><th className="num">To send</th><th>From vendor</th><th className="num">Value</th><th>Send by</th><th>Status</th></tr></thead>
-      <tbody>{sl.rows.map(({ t, l }) => { const k = keyOf(t, l.idx); const line = o.bom[l.idx]; const gone = !!l.dropped; const done = !!l.sentOn || (!!t.sentOn && !gone); const open = !done && !gone;
+      <thead><tr>{can && sl.toSend.length > 0 && <th style={{ width: 28 }} />}<th>Material</th><th className="num">To send</th><th className="num">Sending now</th><th className="num">Remaining</th><th>From vendor</th><th className="num">Value</th><th>Send by</th><th>Status</th></tr></thead>
+      <tbody>{sl.rows.map(({ t, l }, ri) => { const k = l.sentOn || l.dropped ? `${t.id}-s${ri}` : keyOf(t, l.idx); const line = o.bom[l.idx]; const gone = !!l.dropped; const done = !!l.sentOn || (!!t.sentOn && !gone); const open = !done && !gone;
         return <tr key={k} className={gone ? 'tn-dropped' : undefined} style={open && can && !isPicked(k) ? { opacity: .55 } : undefined}>
           {can && sl.toSend.length > 0 && <td>{open && <input type="checkbox" checked={isPicked(k)} onChange={e => setPick(x => ({ ...x, [k]: e.target.checked }))} aria-label={`send ${l.item} now`} />}</td>}
           <td><div className="font-medium">{l.item}</div><div className="text-[11px]" style={faint}>{line?.kind ?? ''}{line?.hsn ? ` · HSN ${line.hsn}` : ''} · {t.no}</div></td>
-          <td className="num">{open && can ? <span className="flex gap-1 items-center justify-end"><input className="input tn-in" type="number" min={0} max={l.bomQty} value={qty[k] ?? String(l.bomQty)} onChange={e => setQty(x => ({ ...x, [k]: e.target.value }))} disabled={!isPicked(k)} /><span style={faint}>{l.unit}</span></span>
-            : <>{l.was != null && !gone ? <><s style={faint}>{l.was}</s> → </> : null}<b>{gone ? l.bomQty : done ? l.sendQty : l.bomQty}</b> {l.unit}</>}{l.was != null && !gone ? <div className="text-[11px]" style={{ color: 'var(--warn)' }}>changed on the revised PO</div> : null}</td>
+          <td className="num">{l.was != null && !gone ? <><s style={faint}>{l.was}</s> → </> : null}<b>{l.bomQty}</b> {l.unit}{l.balanceOf ? <div className="text-[11px]" style={faint}>balance of {l.balanceOf}</div> : null}{l.was != null && !gone ? <div className="text-[11px]" style={{ color: 'var(--warn)' }}>changed on the revised PO</div> : null}</td>
+          <td className="num">{open && can ? <span className="flex gap-1 items-center justify-end"><input className="input tn-in" type="number" min={0} max={l.bomQty} value={isPicked(k) ? (qty[k] ?? String(l.bomQty)) : ''} placeholder="0" onChange={e => setQty(x => ({ ...x, [k]: e.target.value }))} disabled={!isPicked(k)} /><span style={faint}>{l.unit}</span></span>
+            : done ? <span><b>{l.sendQty}</b> {l.unit}{l.sendQty < l.bomQty ? <div className="text-[11px]" style={{ color: 'var(--warn)' }}>{Math.round((l.bomQty - l.sendQty) * 100) / 100} {l.unit} less</div> : <div className="text-[11px]" style={faint}>sent</div>}</span>
+            : <span style={faint}>—</span>}</td>
+          <td className="num">{(() => { const left = gone ? 0 : done ? Math.round((l.bomQty - l.sendQty) * 100) / 100 : Math.round((l.bomQty - (can && isPicked(k) ? q(k, l) : 0)) * 100) / 100;
+            return left > 0 ? <span style={{ color: 'var(--warn)' }}><b>{left}</b> {l.unit}<div className="text-[11px]" style={faint}>{done ? 'on the list below' : 'stays on the list'}</div></span> : <span style={faint}>—</span>; })()}</td>
           <td className="text-[12px]">{l.vendor ?? line?.vendor ?? '—'}</td>
           <td className="num">{fmtMoney(Math.round((done ? l.sendQty : open && can ? q(k, l) : l.bomQty) * l.rate))}<div className="text-[11px]" style={faint}>@ {fmtMoney(l.rate)}</div></td>
           <td className="text-[12px]">{(() => { const sb = sendByOf(o, line?.kind); if (!sb.on || gone) return <span style={faint}>—</span>;

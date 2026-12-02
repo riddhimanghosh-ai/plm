@@ -1172,7 +1172,7 @@ export interface Db {
 }
 
 export interface TransferLine { idx: number; item: string; unit: string; rate: number; bomQty: number; sendQty: number;
-  sentOn?: string | null; sentBy?: string | null; invoiceNo?: string | null; shipmentNo?: string | null; dispatch?: string | null;
+  sentOn?: string | null; sentBy?: string | null; invoiceNo?: string | null; shipmentNo?: string | null; dispatch?: string | null; balanceOf?: number | null;   // balanceOf: this line is the balance of an earlier part shipment
   mail?: { to: string[]; cc: string[]; subject: string; body: string; attachments: string[] } | null;   // 2 Dec 2026: the mail as sent with the batch (Desai can edit it before it goes)   // 26 Nov 2026: Desai sends each material on its own; its invoice is mailed when he marks it sent
   dropped?: { on: string; why: string } | null; was?: number | null;          // a revised PO: a line no longer to be sent (struck through), or its quantity before the revision
   vendor?: string | null; rest: SuppliedBy | null; restVendor?: string | null; restRate?: number | null; remark: string | null }
