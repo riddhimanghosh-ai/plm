@@ -1,12 +1,14 @@
-/* 2 Dec 2026: real mail for the RTW prototype, through Resend (installed from the Vercel Marketplace).
+import nodemailer from 'nodemailer';
+/* 2 Dec 2026: real mail for the RTW prototype. Google Workspace first: Gmail SMTP as GMAIL_USER with an app password
+   (GMAIL_APP_PASSWORD), so mails sit in that Gmail's Sent folder and replies come back to it. Resend is the fallback.
    Safety: the prototype's addresses are made up, so every mail goes ONLY to MAIL_TO_OVERRIDE, with MAIL_CC_OVERRIDE in cc (the team's own inboxes).
    The addresses it was meant for are printed at the top of the mail. Nothing is ever sent to the To/Cc on the mail. */
 const seen = new Map();   // a light per-instance limit so a public prototype cannot be used to flood the inbox
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 export async function POST(request) {
-  const key = process.env.RESEND_API_KEY; const inbox = process.env.MAIL_TO_OVERRIDE;
-  if (!key || !inbox) return Response.json({ ok: false, error: 'Real mail is not set up yet (RESEND_API_KEY or MAIL_TO_OVERRIDE missing).' }, { status: 503 });
+  const key = process.env.RESEND_API_KEY; const inbox = process.env.MAIL_TO_OVERRIDE; const gUser = process.env.GMAIL_USER; const gPass = process.env.GMAIL_APP_PASSWORD;
+  if ((!key && !(gUser && gPass)) || !inbox) return Response.json({ ok: false, error: 'Real mail is not set up yet (RESEND_API_KEY or MAIL_TO_OVERRIDE missing).' }, { status: 503 });
   const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? 'unknown'; const now = Date.now();
   const hits = (seen.get(ip) ?? []).filter(t => now - t < 60 * 60 * 1000); if (hits.length >= 30) return Response.json({ ok: false, error: 'Too many mails from this browser in the last hour.' }, { status: 429 });
   seen.set(ip, [...hits, now]);
@@ -21,6 +23,15 @@ export async function POST(request) {
       Sent only to the PLM team's inboxes; nobody on the list above received it.</div>
     <div style="white-space:pre-wrap">${esc(body)}</div>
     ${att.length ? `<div style="margin-top:14px;font-size:12px;color:#666">Attachments in PLM: ${esc(att.join(', '))}</div>` : ''}</div>`;
+  const toList = inbox.split(',').map(x => x.trim()).filter(Boolean); const ccList = (process.env.MAIL_CC_OVERRIDE ?? '').split(',').map(x => x.trim()).filter(Boolean);
+  const text = `Meant for: ${to.join(', ')}${cc.length ? `\nCc: ${cc.join(', ')}` : ''}\n\n${body}`;
+  if (gUser && gPass) {
+    try {
+      const tx = nodemailer.createTransport({ host: 'smtp.gmail.com', port: 465, secure: true, auth: { user: gUser, pass: gPass } });
+      const info = await tx.sendMail({ from: `BSC PLM <${gUser}>`, to: toList, cc: ccList, subject: `[PLM demo] ${subject}`, html, text });
+      return Response.json({ ok: true, id: info.messageId ?? null, via: 'gmail' });
+    } catch (e) { return Response.json({ ok: false, error: `Gmail: ${e?.message ?? 'could not send'}` }, { status: 502 }); }
+  }
   const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ from: process.env.MAIL_FROM || (process.env.RESEND_EMAIL_DOMAIN ? `BSC PLM <plm@${process.env.RESEND_EMAIL_DOMAIN}>` : 'BSC PLM <onboarding@resend.dev>'), to: inbox.split(',').map(x => x.trim()).filter(Boolean), cc: (process.env.MAIL_CC_OVERRIDE ?? '').split(',').map(x => x.trim()).filter(Boolean), subject: `[PLM demo] ${subject}`, html, text: `Meant for: ${to.join(', ')}${cc.length ? `\nCc: ${cc.join(', ')}` : ''}\n\n${body}` }) });
   const out = await r.json().catch(() => ({}));
