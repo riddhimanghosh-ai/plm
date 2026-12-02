@@ -5,6 +5,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { downloadVendorsPdf, poPdfOf, poPdfName } from '../domain/invoicePdf';
+import { sendRealMail } from '../domain/realMail';
 import { useApp } from '../store';
 import type { ProductionOrder, QcPoint, RequirementPack, TechPackKey, PoInvoice, FabricBy, PoDoc, PoLine, ApproverRole } from '../domain/types';
 import { fmtDate, daysAgo, receiptOf, fmtMoney, costingOf, netOf } from '../domain/engines';
@@ -38,7 +39,7 @@ export function MailCard({ mail, sentOn, label, onSend, sendLabel }: { mail: Mai
   return <div className={`mail-card v2${sentOn ? ' sent' : ''}`}>{sentOn && <button type="button" className="vlink text-[12px] float-right" style={{ margin: '10px 14px 0 0' }} onClick={() => setFolded(true)}>Hide ‹</button>}
     <div className="mail-h"><span className="mail-ic" aria-hidden>✉</span><b>{label}</b><Pill tone={sentOn ? 'good' : 'warn'}>{sentOn ? `sent ${fmtDate(sentOn)}` : 'not sent yet'}</Pill>{edited && <span className="text-[11.5px]" style={faint}>edited · PLM keeps what was sent</span>}
       <span className="ml-auto flex items-center gap-2"><MailPreviewButton button mail={{ ...cur, attachments: mail.attachments }} sentOn={sentOn} label={canEdit ? 'Open and edit the mail' : 'Open the mail'} onSave={canEdit ? m => setD({ to: m.to, cc: m.cc, subject: m.subject, body: m.body, attachments: mail.attachments }) : undefined} />
-        {canEdit && <Button size="sm" variant="primary" disabled={!cur.to.length} onClick={() => onSend!({ ...cur, attachments: mail.attachments })}>{sendLabel ?? 'Send ✉'}</Button>}</span></div>
+        {canEdit && <Button size="sm" variant="primary" disabled={!cur.to.length} onClick={() => { const m = { ...cur, attachments: mail.attachments }; onSend!(m); void sendRealMail(m, label); }}>{sendLabel ?? 'Send ✉'}</Button>}</span></div>
     <table className="mail-t"><tbody>
       <tr><th>To</th><td>{cur.to.length ? cur.to.map(x => <span key={x} className="mail-chip">{x}</span>) : <span style={{ color: 'var(--warn)' }}>no one yet</span>}</td></tr>
       {cur.cc.length > 0 && <tr><th>Cc</th><td>{cur.cc.map(x => <span key={x} className="mail-chip">{x}</span>)}</td></tr>}
@@ -755,7 +756,7 @@ export function InvoiceSection({ o, merchant }: { o: ProductionOrder; merchant: 
       <div className="disp-send">
         <div className="text-[12px]"><span style={faint}>Goes to</span> <b>Prince</b> <span className="mono" style={faint}>{mailTo.join(', ')}</span> <span style={faint}>· cc {mailCc.join(', ')} · with the invoice, packing list and e-way bill attached</span></div>
         <div className="flex gap-2 items-center flex-wrap pt-2">
-          <Button variant="primary" disabled={!ready} onClick={() => { uploadInvoice(o.id, { no: no.trim(), amount: Number(amt) || 0, file: file.trim() || null, invoiceOn: fromDateInput(invOn), eway: { no: ew.trim(), on: fromDateInput(ewOn), validTill: fromDateInput(ewTill), file: ewFile.trim() }, packingList: [], packingFile: plFile.trim(), packedPcs: plTotal }); mailInvoice(o.id); reset(); }}>Send to Prince ✉</Button>
+          <Button variant="primary" disabled={!ready} onClick={() => { uploadInvoice(o.id, { no: no.trim(), amount: Number(amt) || 0, file: file.trim() || null, invoiceOn: fromDateInput(invOn), eway: { no: ew.trim(), on: fromDateInput(ewOn), validTill: fromDateInput(ewTill), file: ewFile.trim() }, packingList: [], packingFile: plFile.trim(), packedPcs: plTotal }); mailInvoice(o.id); { const im = invoiceMailOf(db, o); void sendRealMail({ ...im, to: mailTo, subject: `${im.subject}`, body: im.body }, 'Invoice, packing list and e-way bill · to the warehouse'); } reset(); }}>Send to Prince ✉</Button>
           <Button disabled={!ready} onClick={() => { uploadInvoice(o.id, { no: no.trim(), amount: Number(amt) || 0, file: file.trim() || null, invoiceOn: fromDateInput(invOn), eway: { no: ew.trim(), on: fromDateInput(ewOn), validTill: fromDateInput(ewTill), file: ewFile.trim() }, packingList: [], packingFile: plFile.trim(), packedPcs: plTotal }); reset(); }}>Save, send later</Button>
           {adding && <Button variant="ghost" onClick={reset}>Cancel</Button>}
           {!ready && <span className="text-[12px]" style={{ color: 'var(--warn)' }}>to send: {[!no.trim() && 'invoice no.', !plFile.trim() && 'packing list', !plTotal && 'pieces', !ew.trim() && 'e-way bill no.', !ewFile.trim() && 'e-way bill file'].filter(Boolean).join(', ')}</span>}
