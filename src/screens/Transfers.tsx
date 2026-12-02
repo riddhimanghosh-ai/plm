@@ -6,7 +6,8 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useApp } from '../store';
-import type { ProductionOrder, TransferNote, SuppliedBy } from '../domain/types';
+import type { ProductionOrder, TransferNote, SuppliedBy, PoInvoice } from '../domain/types';
+import { invoicePdfOf, mailFileOf, transferNotePdfOf } from '../domain/invoicePdf';
 import { fmtDate, fmtMoney, daysAgo } from '../domain/engines';
 import { transfersOf, transferOpenOf, untransferredOf, supplyLinesOf, supplyInvoicesOf, transferMailOf, sendListOf, sendByOf, materialMailTo, materialInvoiceMailOf, materialBatchMailOf, nextSupplyInvoiceNo } from '../domain/rtwPack';
 import { MailCard } from './RtwChain';
@@ -184,6 +185,9 @@ export function MaterialSendList({ o, can }: { o: ProductionOrder; can: boolean 
   const invNo = nextSupplyInvoiceNo(db);
   const mail = materialBatchMailOf(db, o, going.map(({ t, l }) => ({ item: l.item, unit: l.unit, qty: q(keyOf(t, l.idx), l), rate: l.rate, tn: t.no })), ship.trim(), disp.trim() || null, invNo);
   const ready = going.length > 0 && !!ship.trim();
+  /* 2 Dec 2026: the invoice for what goes now, as the real PDF attached to the mail */
+  const batchLines = going.map(({ t, l }) => { const qn = q(keyOf(t, l.idx), l); return { item: l.item, qty: qn, unit: l.unit, rate: l.rate, amount: Math.round(qn * l.rate) }; });
+  const batchInvoice = { id: 'batch', doc: 'invoice', direction: 'bsc-to-factory', kind: going.some(({ l }) => o.bom[l.idx]?.kind === 'fabric') ? 'fabric' : 'trim', no: invNo, amount: value, what: `shipment ${ship.trim()}`, file: `${invNo.replace(/\//g, '-')}.pdf`, on: new Date().toISOString(), by: 'Desai', note: null, lines: batchLines } as unknown as PoInvoice;
   const allOn = sl.toSend.every(({ t, l }) => isPicked(keyOf(t, l.idx)));
   const send = (m: { to: string[]; cc: string[]; subject: string; body: string; attachments: string[] }) => {
     sendMaterials(o.id, going.map(({ t, l }) => ({ transferId: t.id, idx: l.idx, qty: q(keyOf(t, l.idx), l) })), ship.trim(), disp.trim() || null, m);
@@ -198,7 +202,7 @@ export function MaterialSendList({ o, can }: { o: ProductionOrder; can: boolean 
         <div><div className="cap" style={{ margin: '0 0 4px' }}>Dispatch · how it goes (optional)</div><Input value={disp} onChange={e => setDisp(e.target.value)} placeholder="by road · BSC tempo" /></div>
       </div>
       <div className="pt-2">{ready
-        ? <MailCard label={`Invoice ${invNo} and the mail to the factory`} mail={mail} sentOn={null} onSend={send} sendLabel={`Mark ${going.length} sent and mail ✉`} />
+        ? <MailCard label={`Invoice ${invNo} and the mail to the factory`} mail={mail} sentOn={null} onSend={send} sendLabel={`Mark ${going.length} sent and mail ✉`} files={() => [mailFileOf(invoicePdfOf(db, o, batchInvoice), `${invNo.replace(/\//g, '-')}.pdf`), ...[...new Set(going.map(({ t }) => t.no))].map(tn => mailFileOf(transferNotePdfOf(db, o, tn, going.filter(({ t }) => t.no === tn).map(({ t, l }) => ({ item: l.item, qty: q(keyOf(t, l.idx), l), unit: l.unit })), ship.trim(), disp.trim() || null), `${tn.replace(/\//g, '-')}.pdf`))]} />
         : <div className="flex items-center gap-2 flex-wrap"><Button variant="primary" disabled>Mark sent and mail ✉</Button><span className="text-[12px]" style={{ color: 'var(--warn)' }}>{!going.length ? 'tick at least one item' : 'add the shipment number'}; the mail shows here to check and edit before it goes</span></div>}</div>
     </div>}
     <div className="tn-wrap"><table className="t compact tn-t">

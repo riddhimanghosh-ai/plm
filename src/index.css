@@ -1355,3 +1355,7 @@ table.fab-t tfoot td { border-top: 1.5px solid var(--line); background: var(--su
 
 /* 2 Dec 2026: Desai's one-shipment send bar above the material list */
 .tn-batch { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; background: color-mix(in srgb, var(--accent) 4%, var(--surface)); }
+
+/* 2 Dec 2026: send straight from the mail window */
+.gm-edit.gm-send { background: #0b57d0; color: #fff; }
+.gm-edit.gm-send:disabled { opacity: .5; }

@@ -13,7 +13,7 @@ const fileOf = (a: string) => {
 };
 const nameOf = (email: string) => email.split('@')[0].replace(/[._]/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
 
-export function MailPreviewModal({ mail: mail0, sentOn, onClose, onSave }: { mail: Mail; sentOn: string | null; onClose: () => void; onSave?: (m: Mail) => void }) {
+export function MailPreviewModal({ mail: mail0, sentOn, onClose, onSave, onSend, sendLabel }: { mail: Mail; sentOn: string | null; onClose: () => void; onSave?: (m: Mail) => void; onSend?: (m: Mail) => void; sendLabel?: string }) {
   const [mail, setMail] = useState<Mail>(mail0); const [edit, setEdit] = useState(false); const [d, setD] = useState<Mail>(mail0);
   const list = (v: string) => v.split(/[,;]\s*/).map(x => x.trim()).filter(Boolean);
   const canEdit = !!onSave && !sentOn;
@@ -22,7 +22,7 @@ export function MailPreviewModal({ mail: mail0, sentOn, onClose, onSave }: { mai
   return createPortal(<div className="gm-back" onClick={onClose}>
     <div className="gm" onClick={e => e.stopPropagation()} role="dialog" aria-label="The mail as the receiver sees it">
       <div className="gm-demo"><span>{edit ? 'Editing the mail · PLM sends what you save here' : `Sample · how this mail lands in ${to ? `${nameOf(to)}'s` : 'the'} inbox${sentOn ? '' : ' once sent'}`}</span>
-        <span className="flex items-center gap-3">{canEdit && !edit && <button type="button" className="gm-edit" onClick={() => { setD(mail); setEdit(true); }}>✎ Edit the mail</button>}
+        <span className="flex items-center gap-3">{canEdit && !edit && <button type="button" className="gm-edit" onClick={() => { setD(mail); setEdit(true); }}>✎ Edit the mail</button>}{onSend && !sentOn && !edit && <button type="button" className="gm-edit gm-send" disabled={!mail.to.length} onClick={() => { onSend(mail); onClose(); }}>{sendLabel ?? 'Send ✉'}</button>}
           {sentOn && <span style={{ opacity: .7 }}>sent · read-only</span>}<button type="button" onClick={onClose} aria-label="close">✕</button></span></div>
       <div className="gm-top">
         <span className="gm-burger" aria-hidden>☰</span>
@@ -48,6 +48,7 @@ export function MailPreviewModal({ mail: mail0, sentOn, onClose, onSave }: { mai
           <textarea className="gm-c-body" value={d.body} onChange={e => setD(x => ({ ...x, body: e.target.value }))} rows={18} />
           <div className="gm-c-att">{mail.attachments.map(a => <span key={a}>📎 {fileOf(a).name}</span>)}</div>
           <div className="gm-c-acts"><button type="button" className="gm-save" disabled={!d.to.length} onClick={() => { const m = { ...d, attachments: mail.attachments }; setMail(m); onSave?.(m); setEdit(false); }}>Save changes</button>
+            {onSend && <button type="button" className="gm-save" disabled={!d.to.length} onClick={() => { const m = { ...d, attachments: mail.attachments }; onSave?.(m); onSend(m); onClose(); }}>{sendLabel ?? 'Send ✉'}</button>}
             <button type="button" className="gm-cancel" onClick={() => { setD(mail0); setMail(mail0); onSave?.(mail0); setEdit(false); }}>Back to PLM's text</button>
             <button type="button" className="gm-cancel" onClick={() => setEdit(false)}>Cancel</button></div>
         </section> :
@@ -80,10 +81,10 @@ export function MailPreviewModal({ mail: mail0, sentOn, onClose, onSave }: { mai
 }
 
 /** a small link that opens the mail in the sample inbox view */
-export function MailPreviewButton({ mail, sentOn, label, onSave, button }: { mail: Mail; sentOn: string | null; label?: string; onSave?: (m: Mail) => void; button?: boolean }) {
+export function MailPreviewButton({ mail, sentOn, label, onSave, button, onSend, sendLabel }: { mail: Mail; sentOn: string | null; label?: string; onSave?: (m: Mail) => void; button?: boolean; onSend?: (m: Mail) => void; sendLabel?: string }) {
   const [open, setOpen] = useState(false);
   return <>
     <button type="button" className={button ? 'btn sm' : 'vlink text-[11.5px]'} onClick={() => setOpen(true)}>{label ?? (sentOn ? 'see it in the inbox ✉' : onSave ? 'preview and edit in the inbox ✉' : 'preview in the inbox ✉')}</button>
-    {open && <MailPreviewModal mail={mail} sentOn={sentOn} onSave={onSave} onClose={() => setOpen(false)} />}
+    {open && <MailPreviewModal mail={mail} sentOn={sentOn} onSave={onSave} onSend={onSend} sendLabel={sendLabel} onClose={() => setOpen(false)} />}
   </>;
 }

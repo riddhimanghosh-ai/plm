@@ -4,8 +4,9 @@
    the invoice and packing list to the warehouse; receipt on Enigma; COGS. */
 import { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { downloadVendorsPdf, poPdfOf, poPdfName } from '../domain/invoicePdf';
+import { downloadVendorsPdf } from '../domain/invoicePdf';
 import { sendRealMail } from '../domain/realMail';
+import { poPdfOf, poPdfName, mailFileOf, type MailFile } from '../domain/invoicePdf';
 import { useApp } from '../store';
 import type { ProductionOrder, QcPoint, RequirementPack, TechPackKey, PoInvoice, FabricBy, PoDoc, PoLine, ApproverRole } from '../domain/types';
 import { fmtDate, daysAgo, receiptOf, fmtMoney, costingOf, netOf } from '../domain/engines';
@@ -27,7 +28,7 @@ const soft = { color: 'var(--ink-soft)' } as const;
 
 /* a mail PLM composed: who it goes to, what it says, what rides with it. Before it is sent the sender can edit every
    line and sends it from here; once sent it is read-only with the time it went. */
-export function MailCard({ mail, sentOn, label, onSend, sendLabel }: { mail: Mail; sentOn: string | null; label: string; onSend?: (m: Mail) => void; sendLabel?: string }) {
+export function MailCard({ mail, sentOn, label, onSend, sendLabel, files }: { mail: Mail; sentOn: string | null; label: string; onSend?: (m: Mail) => void; sendLabel?: string; files?: () => MailFile[] }) {
   const [d, setD] = useState<Mail>(mail);
   const [seed, setSeed] = useState(mail.subject + mail.body + mail.to.join());
   const key = mail.subject + mail.body + mail.to.join(); if (key !== seed) { setSeed(key); setD(mail); }
@@ -35,11 +36,13 @@ export function MailCard({ mail, sentOn, label, onSend, sendLabel }: { mail: Mai
   const edited = canEdit && (cur.subject !== mail.subject || cur.body !== mail.body || cur.to.join() !== mail.to.join() || cur.cc.join() !== mail.cc.join());
   /* 25 Nov 2026: a sent mail is history — one line, opened on demand; a mail still to send stays open */
   const [folded, setFolded] = useState(!!sentOn);
+  /* 2 Dec 2026: one send, from the card or from inside the mail window: PLM logs it, and the real mail goes with the real PDFs */
+  const doSend = (m0: Mail) => { const m = { ...m0, attachments: mail.attachments }; onSend!(m); let fs: MailFile[] = []; try { fs = files?.() ?? []; } catch { fs = []; } void sendRealMail(m, label, fs); };
   if (sentOn && folded) return <div className="dv2-fold"><button type="button" className="dv2-fold-h" onClick={() => setFolded(false)}><span aria-hidden>✉</span><b>{label}</b><span className="dv2-fold-line">sent {fmtDate(sentOn)} to {mail.to.length ? mail.to.join(', ') : 'no one'}{mail.attachments.length ? ` · ${mail.attachments.length} file${mail.attachments.length === 1 ? '' : 's'}` : ''}</span><span className="dv2-fold-go">Show ›</span></button></div>;
   return <div className={`mail-card v2${sentOn ? ' sent' : ''}`}>{sentOn && <button type="button" className="vlink text-[12px] float-right" style={{ margin: '10px 14px 0 0' }} onClick={() => setFolded(true)}>Hide ‹</button>}
     <div className="mail-h"><span className="mail-ic" aria-hidden>✉</span><b>{label}</b><Pill tone={sentOn ? 'good' : 'warn'}>{sentOn ? `sent ${fmtDate(sentOn)}` : 'not sent yet'}</Pill>{edited && <span className="text-[11.5px]" style={faint}>edited · PLM keeps what was sent</span>}
-      <span className="ml-auto flex items-center gap-2"><MailPreviewButton button mail={{ ...cur, attachments: mail.attachments }} sentOn={sentOn} label={canEdit ? 'Open and edit the mail' : 'Open the mail'} onSave={canEdit ? m => setD({ to: m.to, cc: m.cc, subject: m.subject, body: m.body, attachments: mail.attachments }) : undefined} />
-        {canEdit && <Button size="sm" variant="primary" disabled={!cur.to.length} onClick={() => { const m = { ...cur, attachments: mail.attachments }; onSend!(m); void sendRealMail(m, label); }}>{sendLabel ?? 'Send ✉'}</Button>}</span></div>
+      <span className="ml-auto flex items-center gap-2"><MailPreviewButton button mail={{ ...cur, attachments: mail.attachments }} sentOn={sentOn} label={canEdit ? 'Open and edit the mail' : 'Open the mail'} onSave={canEdit ? m => setD({ to: m.to, cc: m.cc, subject: m.subject, body: m.body, attachments: mail.attachments }) : undefined} onSend={canEdit ? doSend : undefined} sendLabel={sendLabel} />
+        {canEdit && <Button size="sm" variant="primary" disabled={!cur.to.length} onClick={() => doSend(cur)}>{sendLabel ?? 'Send ✉'}</Button>}</span></div>
     <table className="mail-t"><tbody>
       <tr><th>To</th><td>{cur.to.length ? cur.to.map(x => <span key={x} className="mail-chip">{x}</span>) : <span style={{ color: 'var(--warn)' }}>no one yet</span>}</td></tr>
       {cur.cc.length > 0 && <tr><th>Cc</th><td>{cur.cc.map(x => <span key={x} className="mail-chip">{x}</span>)}</td></tr>}
@@ -565,7 +568,7 @@ export function PoSection({ o }: { o: ProductionOrder }) {
   {/* 26 Nov 2026: the files on the PO mail and the mail itself are a block of their own */}
   <div className="pt-3"><Section title={`Attachments and the PO mail · ${pm?.sentOn ? `sent ${fmtDate(pm.sentOn)}` : 'not sent yet'}`} collapsible={false} right={<Pill tone={pm?.sentOn ? 'good' : 'warn'}>{pm?.sentOn ? 'mailed to the factory' : 'to send'}</Pill>}>
     <PoAttachments o={o} />
-    <div className="pt-3"><MailCard label="PO · with the TNA form" mail={{ ...poMailOf(db, o), ...(pm?.mail ?? {}), to: pm?.to?.length ? pm.to : poMailOf(db, o).to, cc: pm?.cc?.length ? pm.cc : poMailOf(db, o).cc }} sentOn={pm?.sentOn ?? null} onSend={pm && !pm.sentOn ? m => sendPoMail(o.id, { to: m.to, cc: m.cc, subject: m.subject, body: m.body }) : undefined} sendLabel="Send the PO to the factory ✉" /></div>
+    <div className="pt-3"><MailCard label="PO · with the TNA form" mail={{ ...poMailOf(db, o), ...(pm?.mail ?? {}), to: pm?.to?.length ? pm.to : poMailOf(db, o).to, cc: pm?.cc?.length ? pm.cc : poMailOf(db, o).cc }} sentOn={pm?.sentOn ?? null} onSend={pm && !pm.sentOn ? m => sendPoMail(o.id, { to: m.to, cc: m.cc, subject: m.subject, body: m.body }) : undefined} sendLabel="Send the PO to the factory ✉" files={() => { const pdf = poPdfOf(db, o); return pdf ? [mailFileOf(pdf, poPdfName(o))] : []; }} /></div>
   </Section></div>
   {(o.poHistory ?? []).length > 0 && <div className="pt-3"><PoHistorySection o={o} /></div>}</>;
 }
