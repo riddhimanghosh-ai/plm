@@ -24,6 +24,7 @@ import { Page, Card, Pill, Field, Input, Select, Button, Drawer, KV, Section, No
 import { ActsBy, OwnerPill } from './Who';
 import { StepFlow } from './Flow';
 import { RtwRequirement } from './RtwRequirement';
+import { InvoiceSection } from './RtwChain';
 import { rtwRowOf, rtwStatusOf, RTW_STATUSES } from '../domain/rtwJourney';
 import type { DesignStep } from '../domain/engines';
 
@@ -386,6 +387,8 @@ export function MilestoneGrid({ o, editable, bare, dense }: { o: ProductionOrder
     </div> : <div className="flex gap-4 text-[12.5px]"><span><span style={faint}>Plan </span>{fmtDate(m.plan)}</span><span><span style={faint}>Revised </span>{fmtDate(m.revised)}</span><span><span style={faint}>Actual </span>{fmtDate(m.actual)}</span><span><span style={faint}>Why </span>{m.delayReason ?? '—'}</span></div>}
     {m.owner === 'qc' && (() => { const qp = QC_POINTS.find(p => p.closes === m.key); const hist = qp ? (o.qcChecks ?? []).filter(c => c.point === qp.key) : []; return hist.length ? <div className="pt-2 mt-2" style={{ borderTop: '1px solid var(--line-soft)' }}><div className="cap">QC remarks · {qp?.label}</div>{hist.map((c, i) => <div key={i} className="text-[12.5px] py-0.5" style={{ color: c.result === 'fail' ? 'var(--risk)' : 'var(--ink)' }}>{c.result === 'fail' ? '✗ failed' : '✓ passed'} {fmtDate(c.on)} · {c.by}{c.remarks ? ` — ${c.remarks}` : ''}</div>)}</div> : null; })()}
     {pend?.m.key === m.key && movePanel}
+    {/* 2 Dec 2026: the dispatch block carries its own documents: invoice, packing list, e-way bill and Send to Prince, right here */}
+    {m.key === 'Dispatch' && o.poNo && <div className="pt-2 mt-2 tna-disp" style={{ borderTop: '1px solid var(--line-soft)' }}><InvoiceSection o={o} merchant={editable} /></div>}
     <div className="text-[11.5px] pt-2" style={faint}>A new revised or actual date asks which later steps move with it: all of them, the ones you pick, or none. A revised date wants a reason.</div>
   </div>; };
 
