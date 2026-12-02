@@ -23,7 +23,7 @@ import { PackSection, CostQuerySection, PoSection, PoCostsSection, PoInvoicesSec
 import { SOURCE_LABEL } from '../domain/rtwJourney';
 import { countedBy3plOf, poFabricsOf, packReadyOf } from '../domain/rtwPack';
 import { MarketingSection } from './Marketing';
-import { TransferSection, StockCheckSection } from './Transfers';
+import { StockCheckSection } from './Transfers';
 import { ApprovalSection, PoEditSection } from './RtwApproval';
 import { QcReference } from './QcReference';
 
@@ -184,18 +184,15 @@ export function RtwRequirement({ o, initial, scope }: { o: ProductionOrder; init
         </>}
     </Section>}
     {/* 19 Nov 2026: one cloth section: the colours on the PO first, then the cloth sent and counted, then the cut ratio */}
-    {at('cloth') && (() => { const pfx = poFabricsOf(o); const colourAlert = !!o.poNo && pfx.all.length > 0 && (pfx.failedOpen.length > 0 || pfx.held.length > 0); const clothCard = !(o.poNo && !o.fabricNominated && pfx.all.length === 0); return <div className="rtw-full">{clothCard && <Section title={`${!o.poNo || o.fabricNominated ? 'Cloth at the factory' : 'Cloth and trims at the factory'}${o.poNo && pfx.all.length ? ` · ${pfx.all.length} colour${pfx.all.length === 1 ? '' : 's'}` : ''}`} collapsible={false} right={<span className="flex gap-2 items-center flex-wrap">{colourAlert && <Pill tone={pfx.tone}>{pfx.line}</Pill>}<Pill tone={o.poNo ? (o.fabricNominated ? (!o.sourcing?.fabricPo ? 'warn' : fab.tone) : (o.factoryCloth?.receivedOn ? 'good' : 'info')) : 'neutral'}>{o.poNo ? (o.fabricNominated ? (!o.sourcing?.fabricPo ? 'sourcing to buy the cloth' : fab.label) : (o.factoryCloth?.receivedOn ? 'cloth in at the factory' : 'factory buying the cloth')) : 'after the PO'}</Pill></span>}>
-      {o.poNo && pfx.all.length > 0 && <div className="cloth-colours"><PoFabricsSection o={o} factory={merchant} prod={prod} bare /></div>}
-      {!o.poNo ? <div className="text-[12.5px] py-1" style={faint}>Decided by Nitin before the PO: BSC sends the cloth and trims (sourcing ships them, the factory counts them in), or the factory buys it — from BSC's vendor on the details in the PO, or its own — and gives back its fabric PO and receipt. Less or more than the PO needs comes back to category for a new cut ratio.</div>
-        : !o.fabricNominated ? null
-        : !o.sourcing?.fabricPo ? <div className="text-[12.5px] py-1"><b>Cloth not bought yet.</b> <span style={{ color: 'var(--ink-soft)' }}>Sourcing raises the fabric PO on {db.vendors.find(v => v.id === o.pack?.fabric.vendorId)?.name ?? 'the cloth vendor'}{fab.need ? ` for ${fab.need} m` : ''}, then ships the cloth to {db.vendors.find(v => v.id === o.vendorId)?.name ?? 'the factory'}. The factory counts it in on the table above once it arrives.</span></div>
-        : (merchant && !design && !prod) || (role === 'owner' && location.hash.startsWith('#/factory')) ? <MaterialsPanel o={o} mine /> : <FabricFinalisationSection o={o} bare part="factory" onGiven={o.poNo && o.poDoc ? () => panel('po') : undefined} />}
-    </Section>}
-    {o.poNo && <div className={clothCard ? 'pt-3' : ''}><ItemLinesSection o={o} merchant={merchant || prod} /></div>}
-    {o.poNo && (o.transfers ?? []).length > 0 && <div className="pt-3"><TransferSection o={o} /></div>}
-    {o.poNo && !o.fabricNominated && !!fab.cr && <div className="pt-3"><Section title="Trims and the cut ratio" collapsible={false} right={<Pill tone={fab.cr && !fab.cr.given ? 'risk' : fab.cr?.given ? 'info' : 'neutral'}>{fab.cr && !fab.cr.given ? 'new cut ratio with category' : fab.cr?.given ? 'new cut ratio given' : 'on the PO sizes'}</Pill>}>
-      {(merchant && !design && !prod) || (role === 'owner' && location.hash.startsWith('#/factory')) ? <MaterialsPanel o={o} mine /> : <FabricFinalisationSection o={o} bare part="factory" onGiven={o.poNo && o.poDoc ? () => panel('po') : undefined} />}
-    </Section></div>}</div>; })()}
+    {/* 2 Dec 2026: one card for the step: every BOM line with what should come in and what came in; the cut ratio is asked from the same card */}
+    {at('cloth') && (() => { const pfx = poFabricsOf(o); const vName = db.vendors.find(v => v.id === o.pack?.fabric.vendorId)?.name ?? 'the cloth vendor'; const fName = db.vendors.find(v => v.id === o.vendorId)?.name ?? 'the factory';
+      const crPanel = (merchant && !design && !prod) || (role === 'owner' && location.hash.startsWith('#/factory')) ? <MaterialsPanel o={o} mine /> : <FabricFinalisationSection o={o} bare part="factory" onGiven={o.poNo && o.poDoc ? () => panel('po') : undefined} />;
+      const showCr = o.fabricNominated ? !!o.sourcing?.fabricPo : !!fab.cr;
+      if (!o.poNo) return <div className="rtw-full"><Section title="Cloth and trims at the factory" collapsible={false} right={<Pill tone="neutral">after the PO</Pill>}><div className="text-[12.5px] py-1" style={faint}>Decided by Nitin before the PO: BSC sends the cloth and trims (sourcing ships them, the factory counts them in), or the factory buys it — from BSC's vendor on the details in the PO, or its own — and gives back its fabric PO and receipt. Less or more than the PO needs comes back to category for a new cut ratio.</div></Section></div>;
+      return <div className="rtw-full"><ItemLinesSection o={o} merchant={merchant || prod} colours={pfx.all.length > 0 ? <PoFabricsSection o={o} factory={merchant} prod={prod} bare /> : undefined}>
+        {o.fabricNominated && !o.sourcing?.fabricPo && <div className="text-[12.5px] pt-3"><b>Cloth not bought yet.</b> <span style={{ color: 'var(--ink-soft)' }}>Sourcing raises the fabric PO on {vName}{fab.need ? ` for ${fab.need} m` : ''}, then ships the cloth to {fName}. It is counted in on the cloth line above once it arrives.</span></div>}
+        {showCr && <div className="il-cr mt-3 pt-3"><div className="flex items-center gap-2 pb-1"><b className="text-[13px]">Cut ratio</b><Pill tone={fab.cr && !fab.cr.given ? 'risk' : fab.cr?.given ? 'info' : 'neutral'}>{fab.cr && !fab.cr.given ? 'new cut ratio with category' : fab.cr?.given ? 'new cut ratio given' : 'on the PO sizes'}</Pill><span className="text-[12px]" style={faint}>· anything short or extra above asks category for a new cut ratio here</span></div>{crPanel}</div>}
+      </ItemLinesSection></div>; })()}
 
     {at('dispatch') && <div className="rtw-full"><InvoiceSection o={o} merchant={merchant} /></div>}
 

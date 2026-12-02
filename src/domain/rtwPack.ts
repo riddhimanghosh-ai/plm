@@ -514,7 +514,9 @@ export function itemLinesOf(o: ProductionOrder) {
       const sent = tl.filter(y => y.t.sentOn).reduce((a, y) => a + y.x.sendQty, 0); const lastSent = tl.filter(y => y.t.sentOn).slice(-1)[0];
       const rest = tl.find(y => y.x.rest && y.x.sendQty < y.x.bomQty);
       if (rest) detail = `BSC sends ${rest.x.sendQty} ${l.unit}; the rest ${rest.x.bomQty - rest.x.sendQty} ${l.unit} by ${rest.x.rest === 'bsc' ? 'BSC' : rest.x.rest === 'nominated' ? `the factory from ${rest.x.restVendor ?? "BSC's vendor"}` : 'the factory itself'}`;
-      if (m?.receivedOn) { got = m.receivedQty ?? m.requiredQty; on = m.receivedOn; state = got < need ? 'short' : 'received'; label = state === 'short' ? `received short · ${got} of ${need}` : `at the factory`; }
+      const cIn = pfs.filter(f => f.receivedOn); const cGot = cIn.reduce((a, f) => a + (f.metresReceived ?? 0), 0);   // 2 Dec 2026: cloth by colour counts in from the colours
+      if (pfs.length && cIn.length === pfs.length) { got = cGot; on = cIn.map(f => f.receivedOn!).sort().slice(-1)[0]; state = got < need ? 'short' : 'received'; label = state === 'short' ? `received short · ${got} of ${need}` : 'at the factory'; }
+      else if (m?.receivedOn) { got = m.receivedQty ?? m.requiredQty; on = m.receivedOn; state = got < need ? 'short' : 'received'; label = state === 'short' ? `received short · ${got} of ${need}` : `at the factory`; }
       else if (lastSent) { on = lastSent.t.sentOn; state = 'sent'; label = `sent ${sent} ${l.unit} · ${lastSent.t.no}`; }
       else if (allIn) { state = 'received'; label = 'at the factory'; }
       else { state = 'with-desai'; label = tl.length ? `on ${tl[0].t.no} · not sent yet` : 'not sent yet'; }
