@@ -56,7 +56,7 @@ export function VendorDb({ kind, bare }: { kind: Kind; bare?: boolean }) {
         {kind === 'cloth' && <Field label="Type"><Select value={f.kind} onChange={v => setF(x => ({ ...x, kind: v as VendorKind }))} options={[{ value: 'Domestic mill', label: 'Domestic mill' }, { value: 'International mill', label: 'International mill' }, { value: 'Trims', label: 'Trims' }]} /></Field>}
         <Field label="Location (city)"><Input value={f.location} onChange={e => setF(x => ({ ...x, location: e.target.value }))} /></Field>
         <Field label="Region"><Select value={f.region} onChange={v => setF(x => ({ ...x, region: v }))} options={REGIONS.map(r => ({ value: r, label: r }))} /></Field>
-        <Field label="Contact e-mail"><Input value={f.email} onChange={e => setF(x => ({ ...x, email: e.target.value }))} placeholder={kind === 'factory' ? 'orders@factory.in' : 'sales@mill.in'} /></Field>
+        <Field label="Contact e-mail"><Input value={f.email} onChange={e => setF(x => ({ ...x, email: e.target.value }))} placeholder={kind === 'factory' ? 'orders@factory.example' : 'sales@mill.example'} /></Field>
         <Field label="Lead time (days)"><Input type="number" value={f.leadDays} onChange={e => setF(x => ({ ...x, leadDays: e.target.value }))} /></Field>
         <Field label="MOQ"><Input type="number" value={f.moq} onChange={e => setF(x => ({ ...x, moq: e.target.value }))} /></Field>
         <div style={{ gridColumn: '1 / -1' }}>{kind === 'factory'

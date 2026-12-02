@@ -126,7 +126,7 @@ export function poPdfOf(db: Db, o: ProductionOrder, docIn?: PoDoc | null): jsPDF
   pdf.setDrawColor(200); pdf.line(L, 86, R, 86); pdf.setTextColor(0);
   const col = (x: number, title: string, rows: string[]) => { pdf.setFont('helvetica', 'bold'); pdf.setFontSize(8); pdf.setTextColor(120); pdf.text(title.toUpperCase(), x, 104); pdf.setTextColor(0); pdf.setFontSize(10); pdf.text(a(rows[0]), x, 119); pdf.setFont('helvetica', 'normal'); pdf.setFontSize(9); rows.slice(1).forEach((r, i) => pdf.text(a(r), x, 133 + i * 12, { maxWidth: (R - L) / 3 - 10 })); };
   const third = (R - L) / 3;
-  col(L, 'Factory', [f?.name ?? 'The factory', f?.location ?? '', f?.email ?? `${f?.id ?? 'factory'}@factory.in`]);
+  col(L, 'Factory', [f?.name ?? 'The factory', f?.location ?? '', f?.email ?? `${f?.id ?? 'factory'}@factory.example`]);
   many ? col(L + third, 'Deliver to', [places.join(' and '), places.length > 1 ? 'by style, see the lines' : '', `By ${day(items.map(x => x.o.targetInhouse).sort()[0])} onwards`]) : col(L + third, 'Deliver to', [pm?.deliveryLocation ?? (d.deliveryBasis === 'in-house' ? 'BSC warehouse' : 'Ex-factory'), pm?.needsHemming ? 'Hemming in-house' : 'Ready to sell', `By ${day(o.targetInhouse)}`]);
   many ? col(L + third * 2, 'Styles on this PO', [`${items.length} styles`, `${t.pcs} pcs in all`, `${items.reduce((x, y) => x + y.d.lines.length, 0)} lines`]) : col(L + third * 2, 'Style', [o.styleName, `${o.category} - ${o.subCategory}`, `${t.pcs} pcs - ${d.lines.length} colour${d.lines.length === 1 ? '' : 's'}`]);
   const allLines = items.flatMap(x => x.d.lines.map((l, j) => ({ l, o: x.o, first: j === 0 })));

@@ -726,7 +726,7 @@ export function InvoiceSection({ o, merchant }: { o: ProductionOrder; merchant: 
   const ready = !!no.trim() && !!plTotal && !!plFile.trim() && !!ew.trim() && !!ewFile.trim();
   const canAddPart = merchant && !!inv?.mailedOn && left > 0 && o.status !== 'Closed';
   const showForm = merchant && o.status !== 'Closed' && (!inv || adding);   // 1 Dec 2026: open as soon as the PO is raised; adding the documents logs the dispatch
-  const mailTo = ['prince@bombayshirts.com']; const mailCc = invoiceMailOf(db, o).cc;
+  const mailTo = ['prince@bombayshirts.example']; const mailCc = invoiceMailOf(db, o).cc;
   const reset = () => { setNo(''); setInvOn(''); setFile(''); setPlFile(''); setEw(''); setEwOn(''); setEwTill(''); setEwFile(''); setAdding(false); };
   return <Section title="Dispatched · documents against the PO" collapsible={false} right={<Pill tone={inv?.mailedOn && left === 0 ? 'good' : inv || disp ? 'warn' : 'neutral'}>{!inv ? (disp ? `dispatched ${fmtDate(disp)} · documents to add` : 'not dispatched yet') : !inv.mailedOn ? 'documents added · to send to Prince' : left > 0 ? `${sent} of ${ordered} pcs sent · ${all.length} shipment${all.length === 1 ? '' : 's'}` : `all ${sent} pcs sent${all.length > 1 ? ` in ${all.length} shipments` : ''}`}</Pill>}>
     {all.map((d, i) => <DispatchDocsView key={i} d={d} n={i + 1} of={all.length} />)}

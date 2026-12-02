@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import type { Mail } from '../domain/rtwPack';
 import { fmtDate } from '../domain/engines';
 
-const FROM = { name: 'Bombay Shirt Company · PLM', email: 'plm@bombayshirts.com' };
+const FROM = { name: 'Bombay Shirt Company · PLM', email: 'plm@bombayshirts.example' };
 const fileOf = (a: string) => {
   const base = a.replace(/\s*·.*$/, '').trim();
   const ext = /size break|bom|ledger|packing/i.test(base) ? 'xlsx' : 'pdf';

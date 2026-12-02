@@ -94,8 +94,8 @@ export function targetReviseOpenOf(o: ProductionOrder): { open: boolean; flagged
 
 /* ---- the mails PLM composes; nobody types them ---- */
 export type Mail = { to: string[]; cc: string[]; subject: string; body: string; attachments: string[] };
-const merch = (db: Db, o: ProductionOrder) => { const m = o.merchant ?? 'Nitin Singh'; const p = PEOPLE.find(x => x.name === m); return `${(p?.id ?? m.toLowerCase().replace(/\s+/g, '.'))}@merchandiser.in`; };
-export const vendorMail = (v: Vendor | undefined) => v?.email ?? `${(v?.id ?? 'factory')}@factory.in`;
+const merch = (db: Db, o: ProductionOrder) => { const m = o.merchant ?? 'Nitin Singh'; const p = PEOPLE.find(x => x.name === m); return `${(p?.id ?? m.toLowerCase().replace(/\s+/g, '.'))}@merchandiser.example`; };
+export const vendorMail = (v: Vendor | undefined) => v?.email ?? `${(v?.id ?? 'factory')}@factory.example`;
 
 /* the requirement's files Nitin can share with each factory on the counter-sourcing mail */
 export const QUERY_FILES = ['Style and production ask', 'Fabric info', 'Tech pack', 'Trim card', 'Size break-up', 'BOM', 'Delivery instruction'] as const;
@@ -138,7 +138,7 @@ export function invoiceMailOf(db: Db, o: ProductionOrder): Mail {
   const v = db.vendors.find(x => x.id === o.vendorId); const inv = o.invoice;
   const pcs = inv ? (inv.packedPcs ?? inv.packingList.reduce((a, x) => a + x.qty, 0)) : 0;
   return {
-    to: ['prince@bombayshirts.com'], cc: [merch(db, o), 'nitin@bombayshirts.com'],
+    to: ['prince@bombayshirts.example'], cc: [merch(db, o), 'nitin@bombayshirts.example'],
     subject: `Invoice ${inv?.no ?? ''} · ${o.poNo ?? ''} · ${o.styleName} · ${pcs} pcs dispatched`,
     body: `Hi Prince,\n\n${v?.name ?? 'The factory'} has dispatched goods against ${inv?.poNo ?? o.poNo ?? 'the PO'}${(inv?.part ?? 1) > 1 ? ` (part shipment ${inv?.part})` : ''}.\n\nDISPATCH\n• PO: ${inv?.poNo ?? o.poNo ?? '—'}\n• Style: ${o.styleName}\n• Pieces: ${pcs}\n• To: ${o.poMail?.deliveryLocation ?? 'the warehouse'}\n• Invoice: ${inv?.no ?? '—'} for ₹${inv?.amount?.toLocaleString('en-IN') ?? '—'}\n• E-way bill: ${inv?.eway?.no ?? '—'}${inv?.eway?.validTill ? `, valid till ${fmtDate(inv.eway.validTill)}` : ''}\n\nATTACHED\n• The invoice, the packing list and the e-way bill\n\nPlease receive against the packing list on Enigma.${SIGN}`,
     attachments: [inv?.file ?? 'Invoice', inv?.packingFile ?? 'Packing list · PDF', inv?.eway?.file ?? 'E-way bill'],
@@ -461,7 +461,7 @@ export function transferMailOf(db: Db, o: ProductionOrder, t: TransferNote): Mai
   const sent = t.lines.filter(l => l.sendQty > 0); const amount = sent.reduce((a, l) => a + Math.round(l.sendQty * l.rate), 0);
   const short = t.lines.filter(l => l.sendQty < l.bomQty);
   const restLine = (l: TransferNote['lines'][number]) => l.rest === 'factory' ? 'please source this yourself; it is on your PO cost' : l.rest === 'nominated' ? `please buy it from ${l.restVendor ?? 'the vendor BSC nominates'}${l.restRate ? ` at ₹${l.restRate} / ${l.unit}` : ''}` : `BSC is buying it${l.restVendor ? ` from ${l.restVendor}` : ''} and will send it separately`;
-  return { to: [vendorMail(v)], cc: [merch(db, o), 'desai@bombayshirts.com'],
+  return { to: [vendorMail(v)], cc: [merch(db, o), 'desai@bombayshirts.example'],
     subject: `Material sent · ${t.no} · ${o.poNo ?? ''} · ${o.styleName}`,
     body: `Dear ${v?.name ?? 'factory'} team,\n\nWe have dispatched the material below against ${o.poNo ?? 'the PO'} for ${o.styleName}.${t.dispatch ? ` Dispatch: ${t.dispatch}.` : ''}\n\nSENT\n${sent.map(l => `• ${l.item}: ${l.sendQty} ${l.unit}`).join('\n')}${short.length ? `\n\nNOT IN THIS DISPATCH\n${short.map(l => `• ${l.item}: ${Math.round((l.bomQty - l.sendQty) * 100) / 100} ${l.unit} — ${restLine(l)}`).join('\n')}` : ''}\n\nATTACHED\n• Transfer note ${t.no}\n• Our invoice ${t.invoiceNo ?? ''} for ${money(amount)} for what is sent. It comes off what we pay on this PO.\n\nPlease count it in on arrival and confirm.${SIGN}`,
     attachments: [`Transfer note ${t.no}`, `Invoice ${t.invoiceNo ?? ''} · material BSC sent`] };
@@ -566,13 +566,13 @@ export function approvalCommercialsOf(o: ProductionOrder) {
 }
 
 /* 26 Nov 2026: who gets the invoice when Desai sends a material: the factory, its merchandiser, production and finance */
-export const materialMailTo = (db: Db, o: ProductionOrder) => [vendorMail(db.vendors.find(x => x.id === o.vendorId)), merch(db, o), 'nitin@bombayshirts.com', 'finance@bombayshirts.com'];
+export const materialMailTo = (db: Db, o: ProductionOrder) => [vendorMail(db.vendors.find(x => x.id === o.vendorId)), merch(db, o), 'nitin@bombayshirts.example', 'finance@bombayshirts.example'];
 export const nextSupplyInvoiceNo = (db: Db) => `BSC/INV/${String(4100 + db.orders.reduce((a, x) => a + (x.poInvoices ?? []).filter(i => i.lines).length, 0) + 1)}`;
 /* 2 Dec 2026: one mail for the lines Desai sends together: one shipment, one invoice; he can edit it before it goes */
 export function materialBatchMailOf(db: Db, o: ProductionOrder, lines: { item: string; unit: string; qty: number; rate: number; tn: string }[], shipmentNo: string, dispatch: string | null, invoiceNo: string): Mail {
   const f = db.vendors.find(x => x.id === o.vendorId); const [fac, ...cc] = materialMailTo(db, o);
   const total = lines.reduce((a, x) => a + Math.round(x.qty * x.rate), 0); const tns = [...new Set(lines.map(x => x.tn))];
-  return { to: [fac], cc: [...cc, 'desai@bombayshirts.com'],
+  return { to: [fac], cc: [...cc, 'desai@bombayshirts.example'],
     subject: `Material sent · ${o.poNo ?? o.styleName} · ${lines.length} item${lines.length === 1 ? '' : 's'} · invoice ${invoiceNo}`,
     body: tidy(`Dear ${f?.name ?? 'team'},\n\nBSC has sent the following against ${o.poNo ?? 'the PO'} (${o.styleName}):\n\n${lines.map((x, i) => `${i + 1}. ${x.item}: ${x.qty.toLocaleString('en-IN')} ${x.unit}`).join('\n')}\n\nShipment no.: ${shipmentNo || '-'}${dispatch ? `\nDispatch: ${dispatch}` : ''}\nTransfer note: ${tns.join(', ')}\n\nInvoice ${invoiceNo} for ${money(total)} is attached.\n\nPlease count it in on arrival and log the received quantity on PLM against the PO. Report any shortage or damage within 48 hours.${SIGN}`),
     attachments: [`${invoiceNo.replace(/\//g, '-')}.pdf`, ...tns.map(t => `${t.replace(/\//g, '-')}.pdf`)] };
@@ -582,7 +582,7 @@ export function materialInvoiceMailOf(db: Db, o: ProductionOrder, t: TransferNot
   const f = db.vendors.find(x => x.id === o.vendorId); const [fac, ...cc] = materialMailTo(db, o);
   const qty = l.sendQty ?? l.bomQty; const amt = Math.round(qty * l.rate); const no = l.invoiceNo ?? t.invoiceNo ?? 'BSC/INV/—';
   const when = l.sentOn ?? t.sentOn; const on = when ? new Date(when).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '';
-  return { to: [fac], cc: [...cc, 'desai@bombayshirts.com'],
+  return { to: [fac], cc: [...cc, 'desai@bombayshirts.example'],
     subject: `Material sent · ${l.item} · ${o.poNo ?? o.styleName} · invoice ${no}`,
     body: tidy(`Dear ${f?.name ?? 'team'},\n\nBSC has sent the following against ${o.poNo ?? 'the PO'} (${o.styleName}):\n\n${l.item}: ${qty.toLocaleString('en-IN')} ${l.unit}\nSent on: ${on}\nShipment no.: ${l.shipmentNo ?? '-'}${t.dispatch ? `\nDispatch: ${t.dispatch}` : ''}\nTransfer note: ${t.no}\n\nInvoice ${no} for ${money(amt)} (${qty.toLocaleString('en-IN')} ${l.unit} at ${money(l.rate)}) is attached.\n\nPlease count it in on arrival and log the received quantity on PLM against the PO. Report any shortage or damage within 48 hours.${SIGN}`),
     attachments: [`${no.replace(/\//g, '-')}.pdf`, `${t.no.replace(/\//g, '-')}.pdf`] };

@@ -1484,8 +1484,8 @@ const SPECIALISING: Record<string, GarmentCategory[]> = {
   gseams: ['Bottoms / Knitwear / Jackets'], united: ['Jeans', 'Bottoms / Knitwear / Jackets'], clayroots: ['Kurta', 'RTW CMT shirts'], axceller: ['Flat Knits (T-shirts)'], rashvi: ['RTW CMT shirts'], brio: ['Bottoms / Knitwear / Jackets'], dazzle: ['Kurta'],
 };
 const SUPPLIES: Record<string, string[]> = { sutra: ['oxford', 'poplin', 'twill'], parekh: ['linen', 'cotton linen'], mpb: ['corduroy', 'flannel'], nihal: ['denim', 'chambray'], athena: ['twill', 'chino', 'cotton stretch'], taurus: ['dobby', 'jacquard'], nandlal: ['seersucker', 'checks'], infitex: ['knit', 'jersey', 'pique'], dharmaji: ['stripes', 'checks', 'poplin'], bhagvan: ['satin', 'viscose'], rsk: ['crochet', 'print'], rishab: ['dobby', 'oxford', 'herringbone'], dees: ['linen', 'lyocell'], ramvijay: ['wool', 'blend'], soktas: ['poplin', 'twill', 'oxford'], fusion: ['print', 'viscose'], lulin: ['knit', 'jersey'], leggiuno: ['twill', 'herringbone'], albini: ['oxford', 'poplin', 'linen'], tmason: ['oxford', 'twill', 'end-on-end'], fabriano: ['flannel', 'wool'], trimco: ['buttons', 'labels', 'zips'], packwell: ['packaging', 'tags'] };
-VENDORS.forEach(v => { if (SUPPLIES[v.id]) { v.supplies = SUPPLIES[v.id]; v.email = v.email ?? `${v.id}@vendor.in`; } });
-VENDORS.forEach(v => { if (v.kind === 'CMT factory' || v.kind === 'MTM factory') { v.specialising = SPECIALISING[v.id] ?? ['RTW CMT shirts']; v.email = `${v.id}@factory.in`; } });
+VENDORS.forEach(v => { if (SUPPLIES[v.id]) { v.supplies = SUPPLIES[v.id]; v.email = v.email ?? `${v.id}@vendor.example`; } });
+VENDORS.forEach(v => { if (v.kind === 'CMT factory' || v.kind === 'MTM factory') { v.specialising = SPECIALISING[v.id] ?? ['RTW CMT shirts']; v.email = `${v.id}@factory.example`; } });
 const TP_NOTE: Record<string, string> = { sketch: 'sketch-front-back.pdf', styling: 'styling-detail.pdf', stitching: 'stitch-dimensions.pdf', fabricColours: 'colourways.pdf', specSheet: 'spec-sheet.xlsx', howToMeasure: 'how-to-measure.pdf', folding: 'folding-method.pdf', trimCard: 'trim-card.pdf', labelImage: 'label.png', tagImage: 'hang-tag.png', barcoding: 'barcode-info.xlsx', packaging: 'packaging.pdf' };
 const fullPack = (o: ProductionOrder, sentOn: string | null, sourcingDone = true): RequirementPack => ({
   techPack: Object.fromEntries(Object.entries(TP_NOTE).map(([k, v]) => [k, `${o.styleName.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 18)}-${v}`])),
@@ -1515,17 +1515,17 @@ orders.forEach((o, i) => {
     /* every third queried style has every reply over target: cost above, or landing past the target date — category has to revise */
     const over = i % 3 === 2;
     const replies = i % 3 === 0 ? [] : ids.slice(0, i % 3 === 1 ? 1 : ids.length).map((id, k) => ({ vendorId: id, cost: Math.round((o.targetCost ?? 450) * (over ? 1.08 + k * 0.06 : 0.92 + k * 0.07)), leadDays: over ? Math.max(40, daysBetween(sentOn, o.targetInhouse) + 6 + k * 5) : Math.min(34 + k * 4, Math.max(20, daysBetween(sentOn, o.targetInhouse) - 4)), repliedOn: iso(addDays(sentOn, 2 + k)), note: k === 0 ? null : 'can start after the 20th' }));
-    o.costQuery = { sentOn: iso(addDays(sentOn, 1)), by: 'Nitin Singh', deadline, to: ids.map(id => `${id}@factory.in`), cc: ['nitin.singh@merchandiser.in'], factoryIds: ids, replies };
+    o.costQuery = { sentOn: iso(addDays(sentOn, 1)), by: 'Nitin Singh', deadline, to: ids.map(id => `${id}@factory.example`), cc: ['nitin.singh@merchandiser.example'], factoryIds: ids, replies };
     o.factoryProposals = []; o.poCosts = null;
   } else if (o.status === 'Open' || o.status === 'Closed') {
     o.pack = fullPack(o, sentOn);
     const ids = factoriesFor(o, 3); const d0 = addDays(o.poDate!, -4);
-    o.costQuery = { sentOn: iso(addDays(d0, -3)), by: 'Nitin Singh', deadline: iso(addDays(d0, 2)), to: ids.map(id => `${id}@factory.in`), cc: ['nitin.singh@merchandiser.in'], factoryIds: ids,
+    o.costQuery = { sentOn: iso(addDays(d0, -3)), by: 'Nitin Singh', deadline: iso(addDays(d0, 2)), to: ids.map(id => `${id}@factory.example`), cc: ['nitin.singh@merchandiser.example'], factoryIds: ids,
       replies: ids.map((id, k) => ({ vendorId: id, cost: id === o.vendorId ? (o.finalFob ?? o.targetCost) : Math.round((o.finalFob ?? o.targetCost) * (1.04 + k * 0.05)), leadDays: 36 + k * 3, repliedOn: iso(addDays(d0, k)), note: null, consumptionPerPc: Math.round(((o.costing?.consumption ?? 1.6) * (1 + k * 0.02)) * 100) / 100, wastagePct: 3 + k })) };
     const hem = !!o.semiStitched;
     /* a third of the POs: the factory buys the cloth itself (from BSC's vendor, or its own) and gives the details back */
     if (i % 3 === 1 && !(o.cutRatios ?? []).length) { o.fabricNominated = false; o.sourcingMode = 'vendor-sources'; o.fabricSupply = null; }
-    o.poMail = { on: o.poDate!, sentOn: o.poDate!, to: [`${o.vendorId}@factory.in`], cc: ['nitin.singh@merchandiser.in'], deliveryLocation: hem ? 'Vasai · in-house' : '3PL warehouse', needsHemming: hem, fabricBy: o.fabricNominated ? 'bsc' : (i % 2 ? 'bsc-vendor' : 'factory'), clothVendorSent: !o.fabricNominated ? i % 2 === 1 : true };
+    o.poMail = { on: o.poDate!, sentOn: o.poDate!, to: [`${o.vendorId}@factory.example`], cc: ['nitin.singh@merchandiser.example'], deliveryLocation: hem ? 'Vasai · in-house' : '3PL warehouse', needsHemming: hem, fabricBy: o.fabricNominated ? 'bsc' : (i % 2 ? 'bsc-vendor' : 'factory'), clothVendorSent: !o.fabricNominated ? i % 2 === 1 : true };
     if (o.fabricNominated) o.milestones.forEach(m => { if ((m.key === 'Fabric PO' || m.key === 'Yarn PO') && !m.skipped) { m.skipped = { on: o.poDate!, by: 'Nitin Singh' }; m.actual = m.actual ?? m.plan; } });
     if (!o.fabricNominated) { const fpo = o.milestones.find(m => m.key === 'Fabric PO'); const feta = o.milestones.find(m => m.key === 'Fabric ETA');
       o.factoryCloth = { vendor: i % 2 ? (VENDORS.find(v => v.id === (o.pack?.fabric.vendorId ?? 'sutra'))?.name ?? 'Sutra') : ['Arvind Mills', 'Raymond', 'Nahar'][i % 3], poNo: fpo?.actual ? `FPO-${700 + i}` : null, poOn: fpo?.actual ?? null, metres: fpo?.actual ? Math.ceil(o.orderQty * 1.7) : null, receivedOn: feta?.actual ?? null, metresReceived: feta?.actual ? Math.ceil(o.orderQty * 1.7) - (i % 3) * 4 : null, note: null }; }
@@ -1588,7 +1588,7 @@ orders.forEach((o, i) => {
     /* dispatched: the invoice and packing list went to Prince */
     const disp = ms('Dispatch')?.actual;
     if (disp) { const pcs = o.cutQty ?? o.orderQty; const tot = o.sizeBreakup.reduce((a, x) => a + x.qty, 0) || 1;
-      o.invoice = { no: `INV-${2600 + i}`, amount: Math.round(pcs * (o.finalFob ?? o.targetCost) * (1 + (o.poDoc?.gstPct ?? 5) / 100) * (i % 5 === 2 ? 1.04 : 1)), uploadedOn: iso(addDays(disp, 1)), by: o.merchant ?? 'Nitin Singh', file: `invoice-${2600 + i}.pdf`, invoiceOn: disp, poNo: o.poNo, part: 1, eway: { no: String(331000000000 + i * 7919), on: disp, validTill: iso(addDays(disp, 3)), file: `eway-bill-${2600 + i}.pdf` }, packingList: o.sizeBreakup.map(x => ({ size: x.size, qty: Math.round(x.qty * pcs / tot) })), mailedOn: iso(addDays(disp, 1)), mailedTo: ['prince@bombayshirts.com'] }; }
+      o.invoice = { no: `INV-${2600 + i}`, amount: Math.round(pcs * (o.finalFob ?? o.targetCost) * (1 + (o.poDoc?.gstPct ?? 5) / 100) * (i % 5 === 2 ? 1.04 : 1)), uploadedOn: iso(addDays(disp, 1)), by: o.merchant ?? 'Nitin Singh', file: `invoice-${2600 + i}.pdf`, invoiceOn: disp, poNo: o.poNo, part: 1, eway: { no: String(331000000000 + i * 7919), on: disp, validTill: iso(addDays(disp, 3)), file: `eway-bill-${2600 + i}.pdf` }, packingList: o.sizeBreakup.map(x => ({ size: x.size, qty: Math.round(x.qty * pcs / tot) })), mailedOn: iso(addDays(disp, 1)), mailedTo: ['prince@bombayshirts.example'] }; }
   }
 });
 /* 25 Nov 2026: a PO going in part shipments: the first dispatch carried about 60% of the pieces; the balance is still at the factory */
@@ -1710,7 +1710,7 @@ orders.forEach((o, i) => { if (!o.poNo || !o.poDoc) return;
    what has gone carries its own invoice, mailed to the factory, merchandiser, production and finance. Past the cloth step
    everything has gone; on an early PO the cloth has gone and the trims wait. One revised PO keeps its history, with a
    line no longer to be sent and one whose quantity changed. */
-{ let tn = 0, inv = 0; const MAIL = (o: ProductionOrder) => [`${o.vendorId ?? 'factory'}@factory.in`, `${(o.merchant ?? 'Nitin Singh').toLowerCase().replace(/\s+/g, '.')}@merchandiser.in`, 'nitin@bombayshirts.com', 'finance@bombayshirts.com'];
+{ let tn = 0, inv = 0; const MAIL = (o: ProductionOrder) => [`${o.vendorId ?? 'factory'}@factory.example`, `${(o.merchant ?? 'Nitin Singh').toLowerCase().replace(/\s+/g, '.')}@merchandiser.example`, 'nitin@bombayshirts.example', 'finance@bombayshirts.example'];
   orders.forEach((o, i) => { if (!o.poNo || !o.poDoc || o.status === 'Cancelled') return; const sup = supplyLinesOf(o); if (!sup.length) return;
     const allGone = o.status === 'Closed' || (!!o.fabricReady && !!o.trimsReady) || !!o.invoice; const at = o.poDate!;
     const lines: TransferNote['lines'] = sup.map(x => { const idx = o.bom.findIndex(b => b.item === x.item); return { idx, item: x.item, unit: x.unit, rate: x.rate, bomQty: x.qty, sendQty: x.qty, rest: null, remark: null, sentOn: null, sentBy: null, invoiceNo: null, dropped: null, was: null }; }).filter(l => l.idx >= 0);
