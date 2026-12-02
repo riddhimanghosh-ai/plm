@@ -595,7 +595,7 @@ export function TnaPlanSection({ o, merchant }: { o: ProductionOrder; merchant: 
   const { submitTnaPlan, skipMilestone } = useApp();
   const [plans, setPlans] = useState<Record<string, string>>(() => Object.fromEntries(o.milestones.map(m => [m.key, dateInput(m.plan)])));
   /* 2 Dec 2026: every step on this PO's plan shows; the merchandiser can mark one not needed here, or bring it back */
-  const rows = o.milestones.filter(m => !m.na); const live = rows.filter(m => !m.skipped); const tp = o.tnaPlan;
+  const rows = o.milestones; const live = rows.filter(m => !m.skipped); const tp = o.tnaPlan;
   if (!o.poNo) return <Section title="TNA · planned dates" collapsible={false}><div className="text-[12.5px] py-1" style={faint}>The TNA form goes out with the PO; the factory fills a planned date for every step.</div></Section>;
   const done = !!tp?.submittedOn;
   return <Section title="TNA form · planned dates" collapsible={false} right={<Pill tone={done ? 'good' : daysAgo(tp?.sentOn ?? o.poDate!) > 3 ? 'risk' : 'warn'}>{done ? `submitted ${fmtDate(tp!.submittedOn)}${tp!.by ? ` · ${tp!.by}` : ''}` : `owed · sent ${fmtDate(tp?.sentOn ?? o.poDate)}${daysAgo(tp?.sentOn ?? o.poDate!) > 0 ? ` · ${daysAgo(tp?.sentOn ?? o.poDate!)}d ago` : ''}`}</Pill>}>
