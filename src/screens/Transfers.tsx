@@ -8,7 +8,9 @@ import { useSearchParams } from 'react-router-dom';
 import { useApp } from '../store';
 import type { ProductionOrder, TransferNote, SuppliedBy } from '../domain/types';
 import { fmtDate, fmtMoney, daysAgo } from '../domain/engines';
-import { transfersOf, transferOpenOf, untransferredOf, supplyLinesOf, supplyInvoicesOf, transferMailOf, sendListOf, sendByOf, materialMailTo } from '../domain/rtwPack';
+import { transfersOf, transferOpenOf, untransferredOf, supplyLinesOf, supplyInvoicesOf, transferMailOf, sendListOf, sendByOf, materialMailTo, materialInvoiceMailOf, materialBatchMailOf, nextSupplyInvoiceNo } from '../domain/rtwPack';
+import { MailCard } from './RtwChain';
+import { MailPreviewButton } from './MailPreview';
 import { Page, Card, Pill, Drawer, Empty, Stats, Input, Button, Section, Select, Seg, MultiFilter, passes } from '../ui';
 import { RtwRequirement } from './RtwRequirement';
 
@@ -168,31 +170,53 @@ export function Transfers() {
    to the factory, the merchandiser, production and finance, and logs it on the PO. After a PO revision, a line no longer needed
    is struck through, not to be sent; a changed quantity shows what it was. */
 export function MaterialSendList({ o, can }: { o: ProductionOrder; can: boolean }) {
-  const { db, sendMaterial } = useApp(); const sl = sendListOf(o);
-  const [qty, setQty] = useState<Record<string, string>>({}); const [ship, setShip] = useState<Record<string, string>>({}); const [disp, setDisp] = useState('');
+  const { db, sendMaterials } = useApp(); const sl = sendListOf(o);
+  /* 2 Dec 2026: Desai ticks the lines going now and sets their quantity; one shipment number, one invoice, one mail he can edit.
+     What is not ticked stays on the list for the next shipment. */
+  const [qty, setQty] = useState<Record<string, string>>({}); const [pick, setPick] = useState<Record<string, boolean>>({});
+  const [ship, setShip] = useState(''); const [disp, setDisp] = useState('');
   if (!sl.rows.length) return <div className="text-[12.5px] py-1" style={faint}>Nothing on this PO is sent by BSC.</div>;
-  const to = materialMailTo(db, o);
+  const keyOf = (t: TransferNote, idx: number) => `${t.id}-${idx}`;
+  const isPicked = (k: string) => pick[k] ?? true;
+  const q = (k: string, l: { bomQty: number }) => Math.max(0, Math.min(l.bomQty, Number(qty[k] ?? l.bomQty) || 0));
+  const going = sl.toSend.filter(({ t, l }) => isPicked(keyOf(t, l.idx)) && q(keyOf(t, l.idx), l) > 0);
+  const value = going.reduce((a, { t, l }) => a + Math.round(q(keyOf(t, l.idx), l) * l.rate), 0);
+  const invNo = nextSupplyInvoiceNo(db);
+  const mail = materialBatchMailOf(db, o, going.map(({ t, l }) => ({ item: l.item, unit: l.unit, qty: q(keyOf(t, l.idx), l), rate: l.rate, tn: t.no })), ship.trim(), disp.trim() || null, invNo);
+  const ready = going.length > 0 && !!ship.trim();
+  const allOn = sl.toSend.every(({ t, l }) => isPicked(keyOf(t, l.idx)));
+  const send = (m: { to: string[]; cc: string[]; subject: string; body: string; attachments: string[] }) => {
+    sendMaterials(o.id, going.map(({ t, l }) => ({ transferId: t.id, idx: l.idx, qty: q(keyOf(t, l.idx), l) })), ship.trim(), disp.trim() || null, m);
+    setShip(''); setDisp(''); setPick({}); setQty({}); };
   return <div>
-    <div className="flex gap-4 flex-wrap text-[12.5px] pb-2"><span><b>{sl.toSend.length}</b> <span style={faint}>to send</span></span><span><b>{sl.sent.length}</b> <span style={faint}>sent</span></span>{sl.dropped.length > 0 && <span><b>{sl.dropped.length}</b> <span style={faint}>no longer to be sent · PO revised</span></span>}
-      <span className="ml-auto" style={faint}>each invoice goes to {to.join(', ')}</span></div>
+    <div className="flex gap-4 flex-wrap text-[12.5px] pb-2"><span><b>{sl.toSend.length}</b> <span style={faint}>to send</span></span><span><b>{sl.sent.length}</b> <span style={faint}>sent</span></span>{sl.dropped.length > 0 && <span><b>{sl.dropped.length}</b> <span style={faint}>no longer to be sent · PO revised</span></span>}</div>
+    {can && sl.toSend.length > 0 && <div className="tn-batch">
+      <div className="flex items-center gap-2 flex-wrap pb-2"><b className="text-[13px]">Send now</b><span className="text-[12.5px]" style={faint}>· {going.length} of {sl.toSend.length} items ticked · {fmtMoney(value)}</span>
+        <button type="button" className="vlink text-[12px] ml-auto" onClick={() => setPick(Object.fromEntries(sl.toSend.map(({ t, l }) => [keyOf(t, l.idx), !allOn])))}>{allOn ? 'untick all' : 'tick all'}</button></div>
+      <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))' }}>
+        <div><div className="cap" style={{ margin: '0 0 4px' }}>Shipment no.</div><Input value={ship} onChange={e => setShip(e.target.value)} placeholder="AWB / LR / docket no." style={!ship.trim() ? { borderColor: 'var(--risk)' } : undefined} /></div>
+        <div><div className="cap" style={{ margin: '0 0 4px' }}>Dispatch · how it goes (optional)</div><Input value={disp} onChange={e => setDisp(e.target.value)} placeholder="by road · BSC tempo" /></div>
+      </div>
+      <div className="pt-2">{ready
+        ? <MailCard label={`Invoice ${invNo} and the mail to the factory`} mail={mail} sentOn={null} onSend={send} sendLabel={`Mark ${going.length} sent and mail ✉`} />
+        : <div className="flex items-center gap-2 flex-wrap"><Button variant="primary" disabled>Mark sent and mail ✉</Button><span className="text-[12px]" style={{ color: 'var(--warn)' }}>{!going.length ? 'tick at least one item' : 'add the shipment number'}; the mail shows here to check and edit before it goes</span></div>}</div>
+    </div>}
     <div className="tn-wrap"><table className="t compact tn-t">
-      <thead><tr><th>Material</th><th className="num">To send</th><th>From vendor</th><th className="num">Value</th><th>Send by</th><th>Status</th></tr></thead>
-      <tbody>{sl.rows.map(({ t, l }) => { const k = `${t.id}-${l.idx}`; const line = o.bom[l.idx]; const gone = !!l.dropped; const done = !!l.sentOn || (!!t.sentOn && !gone);
-        return <tr key={k} className={gone ? 'tn-dropped' : undefined}>
+      <thead><tr>{can && sl.toSend.length > 0 && <th style={{ width: 28 }} />}<th>Material</th><th className="num">To send</th><th>From vendor</th><th className="num">Value</th><th>Send by</th><th>Status</th></tr></thead>
+      <tbody>{sl.rows.map(({ t, l }) => { const k = keyOf(t, l.idx); const line = o.bom[l.idx]; const gone = !!l.dropped; const done = !!l.sentOn || (!!t.sentOn && !gone); const open = !done && !gone;
+        return <tr key={k} className={gone ? 'tn-dropped' : undefined} style={open && can && !isPicked(k) ? { opacity: .55 } : undefined}>
+          {can && sl.toSend.length > 0 && <td>{open && <input type="checkbox" checked={isPicked(k)} onChange={e => setPick(x => ({ ...x, [k]: e.target.checked }))} aria-label={`send ${l.item} now`} />}</td>}
           <td><div className="font-medium">{l.item}</div><div className="text-[11px]" style={faint}>{line?.kind ?? ''}{line?.hsn ? ` · HSN ${line.hsn}` : ''} · {t.no}</div></td>
-          <td className="num">{l.was != null && !gone ? <><s style={faint}>{l.was}</s> → </> : null}<b>{gone ? l.bomQty : done ? l.sendQty : l.bomQty}</b> {l.unit}{l.was != null && !gone ? <div className="text-[11px]" style={{ color: 'var(--warn)' }}>changed on the revised PO</div> : null}</td>
+          <td className="num">{open && can ? <span className="flex gap-1 items-center justify-end"><input className="input tn-in" type="number" min={0} max={l.bomQty} value={qty[k] ?? String(l.bomQty)} onChange={e => setQty(x => ({ ...x, [k]: e.target.value }))} disabled={!isPicked(k)} /><span style={faint}>{l.unit}</span></span>
+            : <>{l.was != null && !gone ? <><s style={faint}>{l.was}</s> → </> : null}<b>{gone ? l.bomQty : done ? l.sendQty : l.bomQty}</b> {l.unit}</>}{l.was != null && !gone ? <div className="text-[11px]" style={{ color: 'var(--warn)' }}>changed on the revised PO</div> : null}</td>
           <td className="text-[12px]">{l.vendor ?? line?.vendor ?? '—'}</td>
-          <td className="num">{fmtMoney(Math.round((done ? l.sendQty : l.bomQty) * l.rate))}<div className="text-[11px]" style={faint}>@ {fmtMoney(l.rate)}</div></td>
+          <td className="num">{fmtMoney(Math.round((done ? l.sendQty : open && can ? q(k, l) : l.bomQty) * l.rate))}<div className="text-[11px]" style={faint}>@ {fmtMoney(l.rate)}</div></td>
           <td className="text-[12px]">{(() => { const sb = sendByOf(o, line?.kind); if (!sb.on || gone) return <span style={faint}>—</span>;
             return <span title={`from ${sb.from}`}>{fmtDate(sb.on)}{!done && <div className="text-[11px]" style={{ color: sb.late ? 'var(--risk)' : sb.dueIn != null && sb.dueIn <= 3 ? 'var(--warn)' : 'var(--ink-faint)', fontWeight: sb.late ? 600 : undefined }}>{sb.late ? `${sb.late} d late` : sb.dueIn === 0 ? 'today' : `in ${sb.dueIn} d`}</div>}</span>; })()}</td>
           <td>{gone ? <span className="text-[12px]" style={{ color: 'var(--ink-faint)' }}>not to be sent · {l.dropped!.why}</span>
-            : done ? <span className="text-[12px]"><Pill tone="good">sent {fmtDate(l.sentOn ?? t.sentOn!)}</Pill>{l.shipmentNo ? <> · shipment <span className="mono">{l.shipmentNo}</span></> : null}{l.invoiceNo ? <> · invoice <span className="mono">{l.invoiceNo}</span> mailed</> : t.invoiceNo ? <> · invoice <span className="mono">{t.invoiceNo}</span></> : null}</span>
-            : can ? <span className="flex gap-1.5 items-center justify-end"><input className="input tn-in" type="number" min={0} max={l.bomQty} value={qty[k] ?? String(l.bomQty)} onChange={e => setQty(q => ({ ...q, [k]: e.target.value }))} /><span style={faint}>{l.unit}</span>
-                <input className="input tn-ship" value={ship[k] ?? ''} onChange={e => setShip(q => ({ ...q, [k]: e.target.value }))} placeholder="shipment no." style={!(ship[k] ?? '').trim() ? { borderColor: 'var(--risk)' } : undefined} />
-                <Button size="sm" variant="primary" disabled={!(ship[k] ?? '').trim()} onClick={() => sendMaterial(o.id, t.id, l.idx, Number(qty[k] ?? l.bomQty) || 0, disp.trim() || null, (ship[k] ?? '').trim())}>Mark sent</Button></span>
+            : done ? <span className="text-[12px]"><Pill tone="good">sent {fmtDate(l.sentOn ?? t.sentOn!)}</Pill>{l.shipmentNo ? <> · shipment <span className="mono">{l.shipmentNo}</span></> : null}{l.invoiceNo ? <> · invoice <span className="mono">{l.invoiceNo}</span> mailed · <MailPreviewButton mail={l.mail ?? materialInvoiceMailOf(db, o, t, l)} sentOn={l.sentOn ?? t.sentOn ?? null} label="see the mail ✉" /></> : t.invoiceNo ? <> · invoice <span className="mono">{t.invoiceNo}</span></> : null}</span>
+            : can ? <Pill tone={isPicked(k) ? 'warn' : 'neutral'}>{isPicked(k) ? 'goes in this shipment' : 'later'}</Pill>
             : <Pill tone="warn">to send · Desai</Pill>}</td>
         </tr>; })}</tbody></table></div>
-    {can && sl.toSend.length > 0 && <div className="flex items-end gap-2 flex-wrap pt-2"><div style={{ flex: '1 1 260px' }}><div className="cap" style={{ margin: '0 0 4px' }}>Dispatch · how it goes (optional)</div><Input value={disp} onChange={e => setDisp(e.target.value)} placeholder="by road · BSC tempo · LR 4471" /></div>
-      <span className="text-[12px]" style={faint}>Add the shipment number and mark each material sent as it leaves: its invoice is made and mailed then, and logged under invoices and notes on the PO.</span></div>}
   </div>;
 }

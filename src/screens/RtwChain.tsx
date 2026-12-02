@@ -9,7 +9,7 @@ import { useApp } from '../store';
 import type { ProductionOrder, QcPoint, RequirementPack, TechPackKey, PoInvoice, FabricBy, PoDoc, PoLine, ApproverRole } from '../domain/types';
 import { fmtDate, daysAgo, receiptOf, fmtMoney, costingOf, netOf } from '../domain/engines';
 import { TECH_PACK_ITEMS, QC_POINTS, FABRIC_BY_LABEL, RTW_SIZES } from '../domain/reference';
-import { draftFromBrief, packOf, packReadyOf, recommendFactories, needsHemmingOf, deliveryLocationOf, qcPointsOf, costQueryMail, poMailOf, invoiceMailOf, vendorMail, replyFlagsOf, targetReviseOpenOf, poFabricsOf, poDraftOf, poTotalsOf, poDiffOf, QUERY_FILES, supplyInvoicesOf, packedPcsOf, packingFileOf, dispatchesOf, sentPcsOf, termsOf, orderedBySizeOf, isCmt, taxCodeOf, AQL_LEVELS, clothNeedOf, approvalOf, poLedgerOf, supplyLinesOf, rawMaterialsOf, type Mail, bomOpenOf, poVendorsOf, directCostOf, rtwCogsOf, poGroupOf, countedBy3plOf, landsAtOf } from '../domain/rtwPack';
+import { draftFromBrief, packOf, packReadyOf, techPackFileOf, recommendFactories, needsHemmingOf, deliveryLocationOf, qcPointsOf, costQueryMail, poMailOf, invoiceMailOf, vendorMail, replyFlagsOf, targetReviseOpenOf, poFabricsOf, poDraftOf, poTotalsOf, poDiffOf, QUERY_FILES, supplyInvoicesOf, packedPcsOf, packingFileOf, dispatchesOf, sentPcsOf, termsOf, orderedBySizeOf, isCmt, taxCodeOf, AQL_LEVELS, clothNeedOf, approvalOf, poLedgerOf, supplyLinesOf, rawMaterialsOf, type Mail, bomOpenOf, poVendorsOf, directCostOf, rtwCogsOf, poGroupOf, countedBy3plOf, landsAtOf } from '../domain/rtwPack';
 import { Section, Pill, Button, KV, Field, Input, Select, fromDateInput, dateInput, useFlagEmpty } from '../ui';
 import { VendorLink } from './Vendors';
 import { ActsBy } from './Who';
@@ -64,22 +64,21 @@ export function PackSection({ o, design, sourcing, only }: { o: ProductionOrder;
   const [sizes, setSizes] = useState(o.sizeBreakup);
   /* prototype only: fill whatever is still empty with believable sample values, so a walkthrough can move on */
   const slug = o.styleName.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 18);
-  const SAMPLE_TP: Record<TechPackKey, string> = { sketch: `${slug}-sketch.pdf`, styling: `${slug}-styling-detail.pdf`, stitching: `${slug}-stitch-dimensions.pdf`, fabricColours: `${slug}-colourways.pdf`, specSheet: `${slug}-spec-sheet.xlsx`, howToMeasure: `${slug}-how-to-measure.pdf`, folding: `${slug}-folding-method.pdf`, trimCard: `${slug}-trim-card.pdf`, labelImage: `${slug}-label.png`, tagImage: `${slug}-hang-tag.png`, barcoding: `${slug}-barcodes.xlsx`, packaging: `${slug}-packaging.pdf` };
   const [brief, setBrief] = useState(p.brief ?? '');
   const [drafted, setDrafted] = useState(false);
   const draftWithAi = () => { const d = draftFromBrief(brief, o.styleName);
     const nextTp = { ...tp }; TECH_PACK_ITEMS.forEach(it => { if (!nextTp[it.key]?.trim()) nextTp[it.key] = d.techPack[it.key]; });
     const nextFab = { ...fab, description: fab.description ?? d.fabric.description, content: fab.content ?? d.fabric.content };
     setTp(nextTp); setFab(nextFab); setTrim(trim || 'drafted trim card');
-    updatePack(o.id, { brief, techPack: nextTp, fabric: { description: nextFab.description, content: nextFab.content }, trimCard: trim || 'drafted trim card', trimLines: (p.trimLines ?? []).length ? p.trimLines : d.trimLines });
+    updatePack(o.id, { brief, techPack: nextTp, techPackFile: techPackFileOf(p) ?? `${slug}-tech-pack · AI draft.pdf`, fabric: { description: nextFab.description, content: nextFab.content }, trimCard: trim || 'drafted trim card', trimLines: (p.trimLines ?? []).length ? p.trimLines : d.trimLines });
     setDrafted(true); };
   const fillSample = () => {
-    const nextTp = { ...tp }; TECH_PACK_ITEMS.forEach(it => { if (!nextTp[it.key]?.trim()) nextTp[it.key] = SAMPLE_TP[it.key]; });
+    const nextTp = { ...tp };
     const mill = db.vendors.find(v => v.kind.endsWith('mill') && (v.supplies ?? []).some(x => `${o.styleName} ${p.fabric.description ?? ''}`.toLowerCase().includes(x))) ?? db.vendors.find(v => v.kind.endsWith('mill'));
     const nextFab = { ...fab, description: fab.description ?? `${o.styleName.split(' ').slice(0, 3).join(' ')}`, content: fab.content ?? '100% cotton', image: fab.image ?? `${slug}-fabric-photo.jpg`, swatchAnalyser: fab.swatchAnalyser ?? 'Option 2 · phase 1', cpm: fab.cpm ?? 260, rate: fab.rate ?? 240, widthIn: fab.widthIn ?? 58,
       ...(canSourcing || p.clothBy !== 'factory' ? { vendorId: fab.vendorId ?? mill?.id ?? null, vendorFabricCode: fab.vendorFabricCode ?? `${(mill?.name ?? 'MILL').slice(0, 4).toUpperCase()}#${24000 + o.orderQty}`, blockedMetres: fab.blockedMetres ?? Math.ceil(o.orderQty * 1.7), readiness: fab.readiness ?? 'available' as const, trimVendorId: fab.trimVendorId ?? 'trimco' } : {}) };
     setTp(nextTp); setFab(nextFab); setTrim(trim || `${slug}-trim-card.pdf`);
-    updatePack(o.id, { techPack: nextTp, fabric: nextFab, trimCard: trim || `${slug}-trim-card.pdf`, clothBy: p.clothBy ?? 'bsc-vendor' });
+    updatePack(o.id, { techPack: nextTp, techPackFile: techPackFileOf(p) ?? `${slug}-tech-pack.pdf`, fabric: nextFab, trimCard: trim || `${slug}-trim-card.pdf`, clothBy: p.clothBy ?? 'bsc-vendor' });
   };
   const canDesign = design && !sent; const canSourcing = sourcing && !sent;
   const want = `${p.fabric.description ?? ''} ${p.fabric.content ?? ''} ${o.styleName}`.toLowerCase();
@@ -90,10 +89,15 @@ export function PackSection({ o, design, sourcing, only }: { o: ProductionOrder;
     <div className="form-tabs pb-3" role="tablist">{rd.parts.filter(x => !only || x.key === only).map((x, i) => <button type="button" key={x.key} role="tab" aria-selected={tab === x.key} className={tab === x.key ? 'on' : x.missing.length === 0 ? 'done' : ''} onClick={() => setTab(x.key)} title={x.missing.length ? `missing: ${x.missing.join(', ')}` : 'complete'}><span className="n">{x.missing.length === 0 && tab !== x.key ? '✓' : i + 1}</span>{x.label}<span className="text-[11px]" style={{ opacity: .7 }}>{x.done}/{x.total}</span></button>)}</div>
     {tab === 'techPack' && <div>
       {p.brief && <div className="text-[12px] mb-2 p-2 rounded-[6px]" style={{ background: 'var(--surface-2)' }}><b>Design brief</b> <span className="pill">phase 2 · AI drafts from this</span><div className="pt-1" style={soft}>{p.brief}</div></div>}
-      <div className="grid gap-x-4 gap-y-1.5" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))' }}>
-        {TECH_PACK_ITEMS.map(it => <div key={it.key}><Field label={it.label}>{canDesign ? <div className="flex gap-1.5 items-center">{pick('Tech pack', it.label, n => { setTp(x => ({ ...x, [it.key]: n })); updatePack(o.id, { techPack: { [it.key]: n } }); })}<Input value={tp[it.key] ?? ''} onChange={e => setTp(x => ({ ...x, [it.key]: e.target.value }))} placeholder="or a note" style={{ flex: 1 }} /></div> : <div className="text-[12.5px] py-1">{p.techPack[it.key] ? <span>✓ {p.techPack[it.key]}</span> : <span style={{ color: 'var(--warn)' }}>missing</span>}</div>}</Field></div>)}
-      </div>
-      {canDesign && <div className="pt-2"><Button size="sm" variant="primary" onClick={() => updatePack(o.id, { techPack: tp })}>Save tech pack</Button></div>}
+      {/* 2 Dec 2026: one tech pack is one PDF */}
+      <Field label="Tech pack PDF" hint="one PDF with every page of the tech pack">{canDesign
+        ? <div className="flex gap-1.5 items-center flex-wrap"><label className="file-btn"><input type="file" accept=".pdf" onChange={e => { const f = e.target.files?.[0]; if (!f) return; updatePack(o.id, { techPackFile: f.name }); void attachFiles('order', o.id, 'Tech pack', null, [f]); }} />{techPackFileOf(p) ? 'Replace PDF' : 'Upload PDF'}</label>
+            {techPackFileOf(p) ? <span className="att-chip"><span aria-hidden>📎</span>{techPackFileOf(p)}<button type="button" className="vlink ml-1" onClick={() => updatePack(o.id, { techPackFile: null })}>×</button></span>
+              : <><span className="text-[12px]" style={{ color: 'var(--warn)' }}>no PDF yet</span><button type="button" className="vlink text-[12px]" onClick={() => updatePack(o.id, { techPackFile: `${slug}-tech-pack.pdf` })}>use a sample file</button></>}</div>
+        : <div className="text-[12.5px] py-1">{techPackFileOf(p) ? <span className="att-chip"><span aria-hidden>📎</span>{techPackFileOf(p)}</span> : <span style={{ color: 'var(--warn)' }}>missing</span>}</div>}</Field>
+      <div className="text-[12px] pt-1" style={faint}>The PDF covers {TECH_PACK_ITEMS.map(t => t.label.toLowerCase()).join(', ')}.</div>
+      {TECH_PACK_ITEMS.some(it => p.techPack[it.key]?.trim() && !/\.(pdf|xlsx?|png|jpe?g|docx?)$/i.test(p.techPack[it.key]!)) && <details className="pt-2 text-[12px]"><summary className="vlink">✦ AI draft notes for the PDF</summary>
+        <div className="pt-1">{TECH_PACK_ITEMS.filter(it => p.techPack[it.key]?.trim()).map(it => <div key={it.key}><b>{it.label}</b> <span style={soft}>{p.techPack[it.key]}</span></div>)}</div></details>}
     </div>}
     {tab === 'fabric' && <div>
       <div className="cap">Category</div>
@@ -644,11 +648,14 @@ export function QcChecksSection({ o, qc, compact }: { o: ProductionOrder; qc: bo
   const { recordQcCheck } = useApp();
   const pts = qcPointsOf(o); const [remarks, setRemarks] = useState('');
   const [ticks, setTicks] = useState<Record<string, boolean>>({}); const [aes, setAes] = useState(''); const [qcFile, setQcFile] = useState('');
-  const open = pts.find(x => x.state === 'due' || x.state === 'failed') ?? null;
+  const due = pts.find(x => x.state === 'due' || x.state === 'failed') ?? null;
+  /* 2 Dec 2026: QC can write remarks on the next point any time, not only once the factory logs the step before it */
+  const open = due ?? pts.find(x => x.state === 'later') ?? null; const early = !!open && open.state === 'later';
+  const before = early ? QC_POINTS.find(p => p.key === open!.key)?.after : null;
   const passed = pts.filter(x => x.state === 'passed').length; const live = pts.filter(x => x.state !== 'na').length;
   if (!o.poNo) return <Section title="QC" collapsible={false}><div className="text-[12.5px] py-1" style={faint}>PP sample, size set, then three line inspections.</div></Section>;
   const list = open ? QC_CHECKLIST[open.key as QcPoint] : []; const allTicked = list.every(x => ticks[x]);
-  return <Section title="QC" collapsible={false} ownerRole="qc" right={<Pill tone={open?.state === 'failed' ? 'risk' : open ? 'warn' : passed === live ? 'good' : 'neutral'}>{open?.state === 'failed' ? `${open.label} failed · resubmission awaited` : open ? `${open.label} to check now` : `${passed} of ${live} passed`}</Pill>}>
+  return <Section title="QC" collapsible={false} ownerRole="qc" right={<Pill tone={open?.state === 'failed' ? 'risk' : open ? 'warn' : passed === live ? 'good' : 'neutral'}>{open?.state === 'failed' ? `${open.label} failed · resubmission awaited` : open && !early ? `${open.label} to check now` : open ? `next · ${open.label.toLowerCase()}` : `${passed} of ${live} passed`}</Pill>}>
     {/* the five points as a stepper: done, open, later */}
     <ol className="qc-steps">{pts.map((x, i) => { const hist = (o.qcChecks ?? []).filter(c => c.point === x.key); const last = hist[hist.length - 1] ?? null;
       return <li key={x.key} className={`qc-step ${x.state}`}>
@@ -656,23 +663,33 @@ export function QcChecksSection({ o, qc, compact }: { o: ProductionOrder; qc: bo
         <div className="qc-body">
           <div className="qc-label">{x.label}{x.state === 'due' && <span className="pill warn ml-1" style={{ fontSize: 10 }}>now{x.sinceDays ? ` · ${x.sinceDays}d` : ''}</span>}{x.state === 'failed' && <span className="pill risk ml-1" style={{ fontSize: 10 }}>failed</span>}</div>
           <div className="qc-sub">{x.state === 'passed' ? `passed ${fmtDate(last?.on ?? x.due)}${last?.by ? ` · ${last.by}` : ''}` : x.state === 'failed' ? `failed ${fmtDate(last!.on)} · ${last!.by}` : x.state === 'due' ? `since ${fmtDate(x.due)}` : x.state === 'na' ? 'not on this plan' : x.hint}</div>
-          {!compact && hist.filter(c => c.remarks || c.aesthetic || c.file).map((c, k) => <div key={k} className="qc-remark" style={{ color: c.result === 'fail' ? 'var(--risk)' : 'var(--ink-soft)' }}>{c.result === 'fail' ? '✗' : '✓'} {c.remarks}{c.aesthetic ? <span style={{ fontStyle: 'italic' }}> · {c.aesthetic}</span> : null}{c.file ? <> <span className="att-chip"><span aria-hidden>📎</span>{c.file}</span></> : null}</div>)}
+          {!compact && hist.filter(c => c.remarks || c.aesthetic || c.file).map((c, k) => <div key={k} className="qc-remark" style={{ color: c.result === 'fail' ? 'var(--risk)' : 'var(--ink-soft)' }}>{c.result === 'fail' ? '✗' : c.result === 'note' ? '•' : '✓'} {c.remarks}{c.aesthetic ? <span style={{ fontStyle: 'italic' }}> · {c.aesthetic}</span> : null}{c.file ? <> <span className="att-chip"><span aria-hidden>📎</span>{c.file}</span></> : null}</div>)}
         </div>
       </li>; })}</ol>
     {/* the one card QC works in */}
     {open && (qc ? <div className="qc-now">
-      <div className="flex items-center gap-2 flex-wrap"><span className="pill role-qc">QC</span><b>{open.label}</b><span className="text-[12px]" style={soft}>· {open.hint}</span>{open.state === 'failed' && <span className="text-[12px] ml-auto" style={{ color: 'var(--risk)' }}>second check after the factory's correction</span>}</div>
+      <div className="flex items-center gap-2 flex-wrap"><span className="pill role-qc">QC</span><b>{open.label}</b><span className="text-[12px]" style={soft}>· {open.hint}</span>{open.state === 'failed' && <span className="text-[12px] ml-auto" style={{ color: 'var(--risk)' }}>second check after the factory's correction</span>}{early && <span className="text-[12px] ml-auto" style={{ color: 'var(--warn)' }}>early · the factory has not logged {before} yet</span>}</div>
       <div className="qc-list">{list.map(item => <label key={item} className={`qc-item${ticks[item] ? ' on' : ''}`}><input type="checkbox" checked={!!ticks[item]} onChange={e => setTicks(t => ({ ...t, [item]: e.target.checked }))} /><span>{item}</span></label>)}</div>
       <Field label="Technical remarks · what was measured, what was found"><Input value={remarks} onChange={e => setRemarks(e.target.value)} placeholder={open.state === 'failed' ? 'what the factory corrected, what is still off' : 'e.g. chest within tolerance; placket 2.5 cm against 3 cm on the tech pack'} /></Field>
       {(open.key === 'pps' || open.key === 'size-set') && <Field label="Aesthetic remarks · look, hand, finish"><Input value={aes} onChange={e => setAes(e.target.value)} placeholder="e.g. collar roll clean; colour a touch brighter than the swatch" /></Field>}
       <Field label="Remarks as a file · optional" hint="a QC report, photos or a measurement sheet; it goes to the factory and the merchandiser with the remarks"><div className="flex gap-1.5 items-center"><label className="file-btn"><input type="file" accept=".pdf,.jpg,.jpeg,.png,.xlsx,.xls,.doc,.docx" onChange={e => { const f = e.target.files?.[0]; if (f) setQcFile(f.name); }} />Attach</label>{qcFile ? <span className="att-chip"><span aria-hidden>📎</span>{qcFile}<button type="button" className="vlink ml-1" onClick={() => setQcFile('')}>×</button></span> : <span className="text-[12px]" style={faint}>no file</span>}{!qcFile && <button type="button" className="vlink text-[12px]" onClick={() => setQcFile(`qc-${open.key}-${(o.poNo ?? o.id).replace(/[^A-Za-z0-9]+/g, '-')}.pdf`)}>use a sample file</button>}</div></Field>
       <div className="flex gap-2 items-center flex-wrap pt-2">
         <Button variant="primary" disabled={!allTicked} onClick={() => { recordQcCheck(o.id, open.key as QcPoint, 'pass', remarks.trim(), aes.trim() || null, qcFile || null); setRemarks(''); setAes(''); setTicks({}); setQcFile(''); }}>Pass {open.label.toLowerCase()}</Button>
+        <Button disabled={!remarks.trim() && !aes.trim() && !qcFile} onClick={() => { recordQcCheck(o.id, open.key as QcPoint, 'note', remarks.trim(), aes.trim() || null, qcFile || null); setRemarks(''); setAes(''); setQcFile(''); }}>Save remarks</Button>
         <Button variant="danger" disabled={!remarks.trim() && !qcFile} onClick={() => { recordQcCheck(o.id, open.key as QcPoint, 'fail', remarks.trim(), aes.trim() || null, qcFile || null); setRemarks(''); setAes(''); setTicks({}); setQcFile(''); }}>Fail · send remarks</Button>
-        <span className="text-[11.5px]" style={faint}>{!allTicked ? 'tick every line to pass · a fail needs remarks or a file' : 'a pass logs the TNA block; a fail goes to the factory and the merchandiser'}</span>
+        <span className="text-[11.5px]" style={faint}>{!allTicked ? 'tick every line to pass · a fail needs remarks or a file · save remarks any time' : 'a pass logs the TNA block; a fail goes to the factory and the merchandiser'}</span>
       </div>
     </div> : <div className="pt-2"><ActsBy role="qc" does={open.state === 'failed' ? `checks the ${open.label.toLowerCase()} again once the factory resubmits` : `passes or fails the ${open.label.toLowerCase()}; the merchandiser sees the remarks`} /></div>)}
-    {!open && passed < live && <div className="text-[12.5px] pt-2" style={faint}>Nothing for QC right now; the next point opens when the factory logs the step before it.</div>}
+    {/* 2 Dec 2026: every inspection on this PO with what QC said, newest first */}
+    {!compact && (o.qcChecks ?? []).length > 0 && <div className="pt-3"><div className="cap">Every check · what QC said</div>
+      <div style={{ overflowX: 'auto' }}><table className="t compact"><thead><tr><th>Check</th><th>On</th><th>By</th><th>Result</th><th>Technical remarks</th><th>Aesthetic remarks</th><th>File</th></tr></thead>
+        <tbody>{[...(o.qcChecks ?? [])].reverse().map((c, k) => <tr key={k}>
+          <td className="font-medium">{QC_POINTS.find(p => p.key === c.point)?.label ?? c.point}</td><td className="text-[12px]">{fmtDate(c.on)}</td><td className="text-[12px]">{c.by}</td>
+          <td><Pill tone={c.result === 'pass' ? 'good' : c.result === 'fail' ? 'risk' : 'neutral'}>{c.result === 'pass' ? 'passed' : c.result === 'fail' ? 'not passed' : 'remarks'}</Pill></td>
+          <td className="text-[12px]" style={{ whiteSpace: 'normal', minWidth: 180, color: c.result === 'fail' ? 'var(--risk)' : undefined }}>{c.remarks || <span style={faint}>—</span>}</td>
+          <td className="text-[12px]" style={{ whiteSpace: 'normal', minWidth: 140, fontStyle: c.aesthetic ? 'italic' : undefined }}>{c.aesthetic || <span style={faint}>—</span>}</td>
+          <td className="text-[12px]">{c.file ? <span className="att-chip"><span aria-hidden>📎</span>{c.file}</span> : <span style={faint}>—</span>}</td></tr>)}</tbody></table></div></div>}
+    {false && <div className="text-[12.5px] pt-2" style={faint}>Nothing for QC right now; the next point opens when the factory logs the step before it.</div>}
   </Section>;
 }
 export const QC_POINT_LABEL = Object.fromEntries(QC_POINTS.map(p => [p.key, p.label])) as Record<QcPoint, string>;
@@ -884,7 +901,7 @@ export function CogsSection({ o, finance }: { o: ProductionOrder; finance: boole
 /* ── every remark on the record in one place: QC's, the cut-ratio asks, sample rounds, target revisions ── */
 export function RemarksLog({ o }: { o: ProductionOrder }) {
   const rows: { on: string; who: string; kind: string; text: string; tone: 'risk' | 'good' | 'warn' | 'neutral' }[] = [];
-  (o.qcChecks ?? []).forEach(c => rows.push({ on: c.on, who: c.by, kind: `QC · ${QC_POINT_LABEL[c.point]}`, text: `${c.result === 'fail' ? 'Failed' : 'Passed'}${c.remarks ? ` · ${c.remarks}` : ''}${c.aesthetic ? ` · aesthetic: ${c.aesthetic}` : ''}`, tone: c.result === 'fail' ? 'risk' : 'good' }));
+  (o.qcChecks ?? []).forEach(c => rows.push({ on: c.on, who: c.by, kind: `QC · ${QC_POINT_LABEL[c.point]}`, text: `${c.result === 'fail' ? 'Failed' : c.result === 'note' ? 'Remarks' : 'Passed'}${c.remarks ? ` · ${c.remarks}` : ''}${c.aesthetic ? ` · aesthetic: ${c.aesthetic}` : ''}`, tone: c.result === 'fail' ? 'risk' : 'good' }));
   (o.cutRatios ?? []).forEach(cr => { rows.push({ on: cr.askedOn, who: cr.by, kind: `Cut ratio ask${cr.trigger ? ` · ${cr.trigger.replace('-', ' ')}` : ''}`, text: cr.reason, tone: 'warn' }); if (cr.given) rows.push({ on: cr.given.on, who: cr.given.by, kind: 'Cut ratio given', text: `${cr.given.breakup.reduce((a, x) => a + x.qty, 0)} pcs on the new sizes`, tone: 'neutral' }); });
   (o.targetRevisions ?? []).forEach(rv => rows.push({ on: rv.on, who: rv.by, kind: rv.field === 'targetInhouse' ? 'Target in-house revised' : 'Target cost revised', text: `${rv.field === 'targetInhouse' ? `${fmtDate(String(rv.from))} → ${fmtDate(String(rv.to))}` : `${fmtMoney(Number(rv.from))} → ${fmtMoney(Number(rv.to))}`} · ${rv.why}`, tone: 'neutral' }));
   (o.costQuery?.replies ?? []).forEach(r => { if (r.note) rows.push({ on: r.repliedOn, who: 'Factory', kind: 'Counter-sourcing reply', text: r.note, tone: 'neutral' }); });

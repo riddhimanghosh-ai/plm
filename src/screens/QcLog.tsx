@@ -38,7 +38,7 @@ export function QcLog({ orders, onOpen, factoryName, kind = 'all' }: { orders: P
         <td><div className="mono text-[12px]">{o.poNo}</div><div className="font-medium text-[12.5px]">{o.styleName}</div></td>
         <td className="text-[12.5px]"><VendorLink id={o.vendorId} /><div className="text-[11px]" style={faint}>{db.vendors.find(v => v.id === o.vendorId)?.region}</div></td>
         <td className="text-[12.5px]">{LABEL[c.point]}</td>
-        <td><Pill tone={c.result === 'pass' ? 'good' : 'risk'}>{c.result === 'pass' ? 'passed' : 'not passed'}</Pill></td>
+        <td><Pill tone={c.result === 'pass' ? 'good' : c.result === 'note' ? 'neutral' : 'risk'}>{c.result === 'pass' ? 'passed' : c.result === 'note' ? 'remarks' : 'not passed'}</Pill></td>
         <td className="text-[12px]" style={{ whiteSpace: 'normal', maxWidth: 280, color: c.result === 'fail' ? 'var(--risk)' : undefined }}>{c.remarks || <span style={faint}>—</span>}</td>
         <td className="text-[12px]" style={{ whiteSpace: 'normal', maxWidth: 240, fontStyle: 'italic', color: 'var(--ink-soft)' }}>{c.aesthetic || <span style={{ ...faint, fontStyle: 'normal' }}>—</span>}</td>
         <td className="text-[11.5px]" style={faint}>{c.by}</td>

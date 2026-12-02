@@ -6,7 +6,7 @@ import type { Db, ProductionOrder, QcCheck, QcPoint, RequirementPack, Vendor, Co
 import { TECH_PACK_ITEMS, QC_POINTS, DELIVERY_LOCATIONS, PEOPLE } from './reference';
 import { fmtDate, daysAgo, addDays, iso, daysBetween, costingOf, receiptOf, netOf, TODAY } from './engines';
 
-export const EMPTY_PACK: RequirementPack = { techPack: {}, fabric: { description: null, content: null, image: null, swatchAnalyser: null, cpm: null, widthIn: null, vendorId: null, vendorFabricCode: null, blockedMetres: null, readiness: null, readyOn: null }, trimCard: null, trimLines: [], colours: [], brief: null, sentOn: null, sentBy: null };
+export const EMPTY_PACK: RequirementPack = { techPack: {}, techPackFile: null, fabric: { description: null, content: null, image: null, swatchAnalyser: null, cpm: null, widthIn: null, vendorId: null, vendorFabricCode: null, blockedMetres: null, readiness: null, readyOn: null }, trimCard: null, trimLines: [], colours: [], brief: null, sentOn: null, sentBy: null };
 export const packOf = (o: ProductionOrder): RequirementPack => o.pack ?? EMPTY_PACK;
 
 /* the five parts and what each still needs; the requirement goes to Production RTW only when every list is empty */
@@ -21,9 +21,11 @@ export function bomOpenOf(o: ProductionOrder) {
   const open = legacyDone ? [] : o.bom.filter(l => !l.suppliedBy);
   return { legacyDone, open };
 }
+/* 2 Dec 2026: one tech pack is one PDF. Older records that had every item filled count as having it. */
+export const techPackFileOf = (p: RequirementPack): string | null => p.techPackFile !== undefined ? (p.techPackFile || null) : TECH_PACK_ITEMS.every(x => p.techPack[x.key]?.trim()) ? 'tech-pack.pdf' : null;
 export function packReadyOf(o: ProductionOrder): { ready: boolean; parts: PackPart[]; missing: string[]; sourcingMissing: string[]; categoryReady: boolean; sizesMissing: boolean } {
   const p = packOf(o);
-  const tp = TECH_PACK_ITEMS.filter(x => !p.techPack[x.key]?.trim()).map(x => x.label);
+  const tp = techPackFileOf(p) ? [] : ['tech pack PDF'];
   const f = p.fabric;
   const designFab: [string, boolean][] = [['fabric description', !!f.description], ['fabric content', !!f.content], ['photo of the physical fabric', !!f.image], ['option / phase · swatch analyser', !!f.swatchAnalyser], ['CPM', f.cpm != null], ['fabric width', f.widthIn != null]];
   const sourcingFab: [string, boolean][] = [['cloth vendor', !!f.vendorId], ['vendor fabric code', !!f.vendorFabricCode], ['blocked quantity with the vendor', f.blockedMetres != null], ['fabric readiness', f.readiness === 'available' || (f.readiness === 'date' && !!f.readyOn)], ['trim vendor', !!f.trimVendorId]];
@@ -37,7 +39,7 @@ export function packReadyOf(o: ProductionOrder): { ready: boolean; parts: PackPa
   const srcMissing = !o.bom.length ? ['BOM lines first (category)'] : [...toFill, ...toPick];
   const sizesOk = o.sizeBreakup.reduce((a, x) => a + x.qty, 0) > 0;
   const parts: PackPart[] = [
-    { key: 'techPack', label: 'Tech pack', who: 'design', missing: tp, total: TECH_PACK_ITEMS.length, done: TECH_PACK_ITEMS.length - tp.length },
+    { key: 'techPack', label: 'Tech pack', who: 'design', missing: tp, total: 1, done: 1 - tp.length },
     { key: 'fabric', label: 'Fabric info', who: 'design', missing: fabMissing, total: designFab.length, done: designFab.length - fabMissing.length },
     { key: 'trimCard', label: 'Trim card', who: 'design', missing: p.trimCard?.trim() ? [] : ['trim card'], total: 1, done: p.trimCard?.trim() ? 1 : 0 },
     /* 19 Nov 2026: the sizes are planning's half (Charanjeet), added after category's */
@@ -67,7 +69,7 @@ export function qcPointsOf(o: ProductionOrder): QcPointState[] {
   const ms = (k: string) => o.milestones.find(m => m.key === k);
   return QC_POINTS.map(p => {
     const before = ms(p.after); const own = ms(p.closes);
-    const checks = (o.qcChecks ?? []).filter(c => c.point === p.key); const last = checks[checks.length - 1] ?? null;
+    const checks = (o.qcChecks ?? []).filter(c => c.point === p.key && c.result !== 'note'); const last = checks[checks.length - 1] ?? null;
     const na = !own || !!own.skipped;
     const due = before?.actual ?? null;
     const state: QcPointState['state'] = na ? 'na' : (last?.result === 'pass' || !!own?.actual) ? 'passed' : last?.result === 'fail' ? 'failed' : due ? 'due' : 'later';
@@ -517,7 +519,7 @@ export function itemLinesOf(o: ProductionOrder) {
       const cIn = pfs.filter(f => f.receivedOn); const cGot = cIn.reduce((a, f) => a + (f.metresReceived ?? 0), 0);   // 2 Dec 2026: cloth by colour counts in from the colours
       if (pfs.length && cIn.length === pfs.length) { got = cGot; on = cIn.map(f => f.receivedOn!).sort().slice(-1)[0]; state = got < need ? 'short' : 'received'; label = state === 'short' ? `received short · ${got} of ${need}` : 'at the factory'; }
       else if (m?.receivedOn) { got = m.receivedQty ?? m.requiredQty; on = m.receivedOn; state = got < need ? 'short' : 'received'; label = state === 'short' ? `received short · ${got} of ${need}` : `at the factory`; }
-      else if (lastSent) { on = lastSent.x.sentOn ?? lastSent.t.sentOn; state = 'sent'; label = `sent ${sent} ${l.unit} · ${lastSent.t.no}`; }
+      else if (lastSent) { on = lastSent.x.sentOn ?? lastSent.t.sentOn; state = 'sent'; label = `sent by ${lastSent.x.sentBy ?? lastSent.t.by ?? 'Desai'} · ${sent} ${l.unit}${lastSent.x.shipmentNo ? ` · shipment ${lastSent.x.shipmentNo}` : ''}${lastSent.t.dispatch ? ` · ${lastSent.t.dispatch}` : ''}${lastSent.x.invoiceNo ? ` · invoice ${lastSent.x.invoiceNo}` : ''}`; }   // 2 Dec 2026: who sent it, the shipment and how it went
       else if (allIn) { state = 'received'; label = 'at the factory'; }
       else { state = 'with-desai'; label = tl.length ? `on ${tl[0].t.no} · not sent yet` : 'not sent yet'; }
     } else {
@@ -538,11 +540,11 @@ export function itemLinesOf(o: ProductionOrder) {
 
 /* ── 26 Nov 2026: the factory's compliance — what is still missing before BSC can pay it ── */
 export const DEFAULT_TERMS_DAYS = 45;
-export const blankCompliance = (): FactoryCompliance => ({ gstin: null, hsn: [], bank: { holder: null, account: null, ifsc: null, bank: null }, msme: { registered: false, udyam: null }, cheque: null, certificates: [], termsDays: DEFAULT_TERMS_DAYS, fabricTerms: null, exceptions: [] });
+export const blankCompliance = (): FactoryCompliance => ({ gstin: null, bank: { holder: null, account: null, ifsc: null, bank: null }, msme: { registered: false, udyam: null }, cheque: null, certificates: [], termsDays: DEFAULT_TERMS_DAYS, fabricTerms: null, exceptions: [] });
 export function complianceGapsOf(v: Vendor): string[] {
-  const c = v.compliance; if (!c) return ['GST', 'HSN', 'bank details', 'cancelled cheque'];
+  const c = v.compliance; if (!c) return ['GST', 'bank details', 'cancelled cheque'];
   const out: string[] = [];
-  if (!c.gstin) out.push('GST'); if (!c.hsn.length) out.push('HSN');
+  if (!c.gstin) out.push('GST');
   if (!c.bank.account || !c.bank.ifsc) out.push('bank details'); if (!c.cheque) out.push('cancelled cheque');
   if (c.msme.registered && !c.msme.udyam) out.push('Udyam number');
   return out;
@@ -565,6 +567,26 @@ export function approvalCommercialsOf(o: ProductionOrder) {
 
 /* 26 Nov 2026: who gets the invoice when Desai sends a material: the factory, its merchandiser, production and finance */
 export const materialMailTo = (db: Db, o: ProductionOrder) => [vendorMail(db.vendors.find(x => x.id === o.vendorId)), merch(db, o), 'nitin@bombayshirts.com', 'finance@bombayshirts.com'];
+export const nextSupplyInvoiceNo = (db: Db) => `BSC/INV/${String(4100 + db.orders.reduce((a, x) => a + (x.poInvoices ?? []).filter(i => i.lines).length, 0) + 1)}`;
+/* 2 Dec 2026: one mail for the lines Desai sends together: one shipment, one invoice; he can edit it before it goes */
+export function materialBatchMailOf(db: Db, o: ProductionOrder, lines: { item: string; unit: string; qty: number; rate: number; tn: string }[], shipmentNo: string, dispatch: string | null, invoiceNo: string): Mail {
+  const f = db.vendors.find(x => x.id === o.vendorId); const [fac, ...cc] = materialMailTo(db, o);
+  const total = lines.reduce((a, x) => a + Math.round(x.qty * x.rate), 0); const tns = [...new Set(lines.map(x => x.tn))];
+  return { to: [fac], cc: [...cc, 'desai@bombayshirts.com'],
+    subject: `Material sent · ${o.poNo ?? o.styleName} · ${lines.length} item${lines.length === 1 ? '' : 's'} · invoice ${invoiceNo}`,
+    body: tidy(`Dear ${f?.name ?? 'team'},\n\nBSC has sent the following against ${o.poNo ?? 'the PO'} (${o.styleName}):\n\n${lines.map((x, i) => `${i + 1}. ${x.item}: ${x.qty.toLocaleString('en-IN')} ${x.unit}`).join('\n')}\n\nShipment no.: ${shipmentNo || '-'}${dispatch ? `\nDispatch: ${dispatch}` : ''}\nTransfer note: ${tns.join(', ')}\n\nInvoice ${invoiceNo} for ${money(total)} is attached.\n\nPlease count it in on arrival and log the received quantity on PLM against the PO. Report any shortage or damage within 48 hours.${SIGN}`),
+    attachments: [`${invoiceNo.replace(/\//g, '-')}.pdf`, ...tns.map(t => `${t.replace(/\//g, '-')}.pdf`)] };
+}
+/* 2 Dec 2026: the mail that goes when Desai marks one material sent — the invoice for what went, with the shipment number */
+export function materialInvoiceMailOf(db: Db, o: ProductionOrder, t: TransferNote, l: TransferNote['lines'][number]): Mail {
+  const f = db.vendors.find(x => x.id === o.vendorId); const [fac, ...cc] = materialMailTo(db, o);
+  const qty = l.sendQty ?? l.bomQty; const amt = Math.round(qty * l.rate); const no = l.invoiceNo ?? t.invoiceNo ?? 'BSC/INV/—';
+  const when = l.sentOn ?? t.sentOn; const on = when ? new Date(when).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '';
+  return { to: [fac], cc: [...cc, 'desai@bombayshirts.com'],
+    subject: `Material sent · ${l.item} · ${o.poNo ?? o.styleName} · invoice ${no}`,
+    body: tidy(`Dear ${f?.name ?? 'team'},\n\nBSC has sent the following against ${o.poNo ?? 'the PO'} (${o.styleName}):\n\n${l.item}: ${qty.toLocaleString('en-IN')} ${l.unit}\nSent on: ${on}\nShipment no.: ${l.shipmentNo ?? '-'}${t.dispatch ? `\nDispatch: ${t.dispatch}` : ''}\nTransfer note: ${t.no}\n\nInvoice ${no} for ${money(amt)} (${qty.toLocaleString('en-IN')} ${l.unit} at ${money(l.rate)}) is attached.\n\nPlease count it in on arrival and log the received quantity on PLM against the PO. Report any shortage or damage within 48 hours.${SIGN}`),
+    attachments: [`${no.replace(/\//g, '-')}.pdf`, `${t.no.replace(/\//g, '-')}.pdf`] };
+}
 /* what is still to be sent, sent, or no longer to be sent (a revised PO) */
 /* 26 Nov 2026 (user: "Desai should see the date passed, otherwise he will forget sending"): when each material must leave BSC.
    Cloth by the TNA's Fabric ETA, trims and packaging by its Trims ETA (the revised date if it moved); with neither on the plan,

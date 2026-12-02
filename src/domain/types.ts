@@ -45,7 +45,7 @@ export interface Vendor {
   compliance?: FactoryCompliance | null;
 }
 export interface FactoryCompliance {
-  gstin: string | null; hsn: string[];                       // GST number; the HSN codes it invoices under
+  gstin: string | null; hsn?: string[];                      // GST number (2 Dec 2026: HSN taken off the factory database)
   bank: { holder: string | null; account: string | null; ifsc: string | null; bank: string | null };
   msme: { registered: boolean; udyam: string | null };     // MSME status, with the Udyam number when registered
   cheque: string | null;                                     // the cancelled cheque, as a file
@@ -242,7 +242,8 @@ export interface FobNomination { supplierVendorId: string; emailedOn: string | n
    which go to Prince at the warehouse. */
 export type TechPackKey = 'sketch' | 'styling' | 'stitching' | 'fabricColours' | 'specSheet' | 'howToMeasure' | 'folding' | 'trimCard' | 'labelImage' | 'tagImage' | 'barcoding' | 'packaging';
 export interface RequirementPack {
-  techPack: Partial<Record<TechPackKey, string>>;   // a file name or a note against each item
+  techPack: Partial<Record<TechPackKey, string>>;   // AI-drafted notes against each item (what the PDF should cover)
+  techPackFile?: string | null;                      // 2 Dec 2026: one tech pack is one PDF
   fabric: { description: string | null; content: string | null; image: string | null; swatchAnalyser: string | null; cpm: number | null; widthIn: number | null; rate?: number | null;   // image: a photo of the physical cloth, not the CAD; rate: the vendor's fabric rate beside the CPM
     /* sourcing's part: the vendor it chose for the cloth, its code, what is blocked, and when it is ready */
     vendorId: string | null; vendorFabricCode: string | null; blockedMetres: number | null; readiness: 'available' | 'date' | null; readyOn: string | null;
@@ -264,7 +265,8 @@ export interface CostReply { vendorId: string; cost: number; fabricBy?: FabricBy
 export interface MailDraft { to: string[]; cc: string[]; subject: string; body: string }   // a mail PLM composed, as the sender edited it before sending
 export interface CostQuery { sentOn: string; by: string; deadline: string; to: string[]; cc: string[]; factoryIds: string[]; replies: CostReply[]; mail?: MailDraft | null; files?: Record<string, string[]> | null }   // files: what each factory was sent (16 Nov 2026); none = every file
 export type QcPoint = 'pps' | 'size-set' | 'initial' | 'midline' | 'final';
-export interface QcCheck { point: QcPoint; on: string; by: string; result: 'pass' | 'fail'; remarks: string; aesthetic?: string | null; file?: string | null }   // file (26 Nov 2026): QC's remarks as a file, optional — a report, photos, a measurement sheet   // aesthetic: look, hand, finish — beside the technical remarks (samples)
+export interface QcCheck { point: QcPoint; on: string; by: string; result: 'pass' | 'fail' | 'note';   // note (2 Dec 2026): remarks saved without passing or failing
+  remarks: string; aesthetic?: string | null; file?: string | null }   // file (26 Nov 2026): QC's remarks as a file, optional — a report, photos, a measurement sheet   // aesthetic: look, hand, finish — beside the technical remarks (samples)
 export type DeliveryLocation = '3PL warehouse' | 'Vasai · in-house';
 /* the factory PO as a document (16 Nov 2026): item lines per colour with the size break-up and a rate, other charges, GST and the terms */
 export interface PoLine { id: string; colour: string; sizes: { size: string; qty: number }[]; rate: number; hsn?: string | null }
@@ -1170,7 +1172,8 @@ export interface Db {
 }
 
 export interface TransferLine { idx: number; item: string; unit: string; rate: number; bomQty: number; sendQty: number;
-  sentOn?: string | null; sentBy?: string | null; invoiceNo?: string | null; shipmentNo?: string | null;   // 26 Nov 2026: Desai sends each material on its own; its invoice is mailed when he marks it sent
+  sentOn?: string | null; sentBy?: string | null; invoiceNo?: string | null; shipmentNo?: string | null; dispatch?: string | null;
+  mail?: { to: string[]; cc: string[]; subject: string; body: string; attachments: string[] } | null;   // 2 Dec 2026: the mail as sent with the batch (Desai can edit it before it goes)   // 26 Nov 2026: Desai sends each material on its own; its invoice is mailed when he marks it sent
   dropped?: { on: string; why: string } | null; was?: number | null;          // a revised PO: a line no longer to be sent (struck through), or its quantity before the revision
   vendor?: string | null; rest: SuppliedBy | null; restVendor?: string | null; restRate?: number | null; remark: string | null }
 export interface TransferNote { id: string; no: string; on: string; lines: TransferLine[]; sentOn: string | null; by: string | null; invoiceNo: string | null; mail: { to: string[]; cc: string[]; attachments: string[] } | null; dispatch: string | null }

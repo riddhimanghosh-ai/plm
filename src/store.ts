@@ -13,7 +13,7 @@ import { fmtDate, prepOf, trimCoverageOf, storeInboundOf, sheetEditMode, factory
 const SAMPLE_STAGES: SampleStage[] = ['prototype', 'sample', 'trial'];
 const STAGE_NAME: Record<SampleStage, string> = { prototype: 'Prototype', sample: 'Sampling cycle', trial: 'Trial cycle' };
 import { BOM_MULTI_OPTIONS, RTW_ONLY } from './domain/edition';
-import { poDraftOf, EMPTY_PACK, packReadyOf, costQueryMail, poMailOf, invoiceMailOf, deliveryLocationOf, poTotalsOf, supplyLinesOf, approvalOf, poEditOf, bomOpenOf, transfersOf, untransferredOf, transferMailOf, suppliedByOf, materialMailTo } from './domain/rtwPack';
+import { poDraftOf, EMPTY_PACK, packReadyOf, costQueryMail, poMailOf, invoiceMailOf, deliveryLocationOf, poTotalsOf, supplyLinesOf, approvalOf, poEditOf, bomOpenOf, transfersOf, untransferredOf, transferMailOf, suppliedByOf, materialMailTo, nextSupplyInvoiceNo } from './domain/rtwPack';
 import { CONSUMPTION_DEFAULT, PEOPLE, MERCHANDISERS, QC_POINTS, FABRIC_BY_LABEL, ORDER_STAGE_NEXT, METRES_PER_SHIRT, STORES, SHEET_LABEL, MILESTONES, MILESTONE_OWNER, PRE_PRODUCTION, SHIRT_PRESETS, defaultSpec, defaultMeasurements, defaultPattern } from './domain/reference';
 
 /* `undoAt` is the depth of the stack this toast was raised at: its Undo button
@@ -229,13 +229,13 @@ export interface AppState {
   shipStep(orderId: string, step: 'awb' | 'picked' | 'shipped' | 'delivered' | 'closed', value?: { awbNo?: string; courier?: string; shippingCost?: number | null }): void;
   closeCogs(orderId: string): void;   // not needed for this PO, or needed after all
   /* 14 Nov 2026: the chain as BSC set it */
-  updatePack(orderId: string, patch: { techPack?: Partial<Record<TechPackKey, string>>; fabric?: Partial<RequirementPack['fabric']>; trimCard?: string | null; trimLines?: RequirementPack['trimLines']; colours?: string[]; brief?: string | null; clothBy?: FabricBy | null }): void;   // category, and sourcing for its four fabric fields
+  updatePack(orderId: string, patch: { techPack?: Partial<Record<TechPackKey, string>>; techPackFile?: string | null; fabric?: Partial<RequirementPack['fabric']>; trimCard?: string | null; trimLines?: RequirementPack['trimLines']; colours?: string[]; brief?: string | null; clothBy?: FabricBy | null }): void;   // category, and sourcing for its four fabric fields
   sendPack(orderId: string, early?: boolean): void;                                   // category: to Production RTW, only when the five parts are complete
   sendCostQuery(orderId: string, factoryIds: string[], deadline: string, mail?: MailDraft | null, files?: Record<string, string[]> | null): void;   // Nitin: mails the factories, copies the merchandiser; the mail as edited before sending
   replyCostQuery(orderId: string, vendorId: string, reply: Omit<CostReply, 'vendorId' | 'repliedOn'>): void;   // the factory's reply on the form (logged here in the prototype)
   raisePoOnReply(orderId: string, vendorId: string, fabricBy: FabricBy, doc?: PoDoc | null, poNo?: string | null): void;   // Nitin decides the cloth (BSC sends · factory buys from BSC's vendor · factory's own) before the PO; delivery location follows the requirement's semi-stitched flag   // Nitin: the PO on one reply, mailed with the delivery location and the TNA form
   submitTnaPlan(orderId: string, plans?: Record<string, string>): void;    // merchandiser: the planned dates back from the factory
-  recordQcCheck(orderId: string, point: QcPoint, result: 'pass' | 'fail', remarks: string, aesthetic?: string | null, file?: string | null): void;   // QC: a pass closes the TNA block
+  recordQcCheck(orderId: string, point: QcPoint, result: 'pass' | 'fail' | 'note', remarks: string, aesthetic?: string | null, file?: string | null): void;   // QC: a pass closes the TNA block
   reviseTarget(orderId: string, field: 'targetInhouse' | 'targetCost', to: string | number, why: string): void;   // category, when every factory reply is over target; was → now stays on the record
   /* 17 Nov 2026 */
   askPoApproval(orderId: string, vendorId: string, fabricBy: FabricBy, needs: ApproverRole[], deadline: string, note: string | null, doc: PoDoc): void;
@@ -258,7 +258,8 @@ export interface AppState {
   sendTransfer(orderId: string, transferId: string, lines: { idx: number; sendQty: number; vendor: string | null; rest: SuppliedBy | null; restVendor: string | null; restRate: number | null; remark: string | null }[], dispatch: string | null): void;
   setBomHsn(orderId: string, idx: number, hsn: string | null): void;   // 26 Nov 2026: the HSN code on a BOM line
   newTransfer(orderId: string): void;
-  sendMaterial(orderId: string, transferId: string, idx: number, qty: number, dispatch: string | null, shipmentNo?: string | null): void;   // 26 Nov 2026: Desai sends one material; its invoice is mailed to the factory, merchandiser, production and finance and logged on the PO
+  sendMaterial(orderId: string, transferId: string, idx: number, qty: number, dispatch: string | null, shipmentNo?: string | null): void;
+  sendMaterials(orderId: string, items: { transferId: string; idx: number; qty: number }[], shipmentNo: string, dispatch: string | null, mail: { to: string[]; cc: string[]; subject: string; body: string; attachments: string[] }): void;   // 2 Dec 2026: Desai ticks the lines going now, one shipment, one invoice, one mail he can edit   // 26 Nov 2026: Desai sends one material; its invoice is mailed to the factory, merchandiser, production and finance and logged on the PO
   confirmStockCheck(orderId: string, lines: { idx: number; sendQty: number; vendor: string | null; rest: SuppliedBy | null; restVendor: string | null; restRate: number | null; remark: string | null }[]): void;
   /* planning (Charanjeet): the size-wise quantities, planning's half of the requirement */
   savePlanningSizes(orderId: string, sizes: { size: string; qty: number }[]): void;
@@ -428,7 +429,7 @@ function makeTransfer(db: Db, o: ProductionOrder, only?: number[]) {
   o.transfers = open ? (o.transfers ?? []).map(x => x.id === open.id ? t : x) : [...(o.transfers ?? []), t];
   (o.activity = o.activity ?? []).push({ at: new Date(TODAY).toISOString(), who: 'PLM', what: `Transfer note ${t.no} ${open ? 'rewritten' : 'written'} for what BSC sends · ${lines.length} line${lines.length === 1 ? '' : 's'} · with Desai` });
 }
-const SEED_VERSION = 194;
+const SEED_VERSION = 195;
 const now = () => new Date(TODAY.getTime() + (Date.now() - BOOT)).toISOString();
 
 let saveWarned = false;
@@ -1480,7 +1481,7 @@ const touch = (fn: (db: Db) => void, msg?: string, tone: Toast['tone'] = 'ok') =
     /* ---- 14 Nov 2026 ---- */
     updatePack(orderId, patch) {
       touch(db => { const o = db.orders.find(x => x.id === orderId); if (!o) return; const p = o.pack ?? JSON.parse(JSON.stringify(EMPTY_PACK)) as RequirementPack;
-        if (patch.techPack) p.techPack = { ...p.techPack, ...patch.techPack }; if (patch.fabric) p.fabric = { ...p.fabric, ...patch.fabric }; if (patch.trimCard !== undefined) p.trimCard = patch.trimCard;
+        if (patch.techPack) p.techPack = { ...p.techPack, ...patch.techPack }; if (patch.techPackFile !== undefined) p.techPackFile = patch.techPackFile; if (patch.fabric) p.fabric = { ...p.fabric, ...patch.fabric }; if (patch.trimCard !== undefined) p.trimCard = patch.trimCard;
         if (patch.trimLines) p.trimLines = patch.trimLines; if (patch.colours) p.colours = patch.colours; if (patch.brief !== undefined) p.brief = patch.brief;
         if (patch.clothBy !== undefined) { p.clothBy = patch.clothBy; o.fabricNominated = patch.clothBy === 'bsc'; o.sourcingMode = patch.clothBy === 'bsc' ? 'bsc-buys' : 'vendor-sources'; }
         if (patch.fabric?.vendorId !== undefined) o.fabricVendorId = patch.fabric.vendorId; if (patch.fabric?.vendorFabricCode !== undefined) o.vendorFabricCode = patch.fabric.vendorFabricCode;
@@ -1525,13 +1526,28 @@ const touch = (fn: (db: Db) => void, msg?: string, tone: Toast['tone'] = 'ok') =
       touch(db => { const o = db.orders.find(x => x.id === orderId); const t = o?.transfers?.find(x => x.id === transferId); const l = t?.lines.find(x => x.idx === idx); if (!o || !t || !l || l.sentOn || l.dropped) return;
         const at = now(); const w = who(); const by = PEOPLE.find(p => p.name === w)?.role === 'materials' ? w : 'Desai';
         l.sendQty = Math.max(0, Math.min(l.bomQty, qty)); l.sentOn = at; l.sentBy = by; l.shipmentNo = shipmentNo;
-        const amount = Math.round(l.sendQty * l.rate); const no = `BSC/INV/${String(4100 + db.orders.reduce((a, x) => a + (x.poInvoices ?? []).filter(i => i.lines).length, 0) + 1)}`; l.invoiceNo = no;
+        const amount = Math.round(l.sendQty * l.rate); const no = nextSupplyInvoiceNo(db); l.invoiceNo = no;
         const to = materialMailTo(db, o);
         o.poInvoices = [...(o.poInvoices ?? []), { id: `inv-${Date.now().toString(36)}-${idx}`, doc: 'invoice', direction: 'bsc-to-factory', kind: o.bom[idx]?.kind === 'fabric' ? 'fabric' : 'trim', no, amount, what: `${l.item}: ${l.sendQty} ${l.unit} sent by BSC on ${t.no}${shipmentNo ? ` · shipment ${shipmentNo}` : ''}${dispatch ? ` · ${dispatch}` : ''}`, file: `${no.replace(/\//g, '-')}.pdf`, on: at, by, note: 'mailed when Desai sent it', lines: [{ item: l.item, qty: l.sendQty, unit: l.unit, rate: l.rate, amount }], mailedTo: to, mailedOn: at }];
         if (o.bom[idx]?.kind === 'fabric' && o.fabricNominated) { o.fabricSupply = o.fabricSupply ?? { boughtOn: null, sentToFactoryOn: null, metresSent: null, receipt: null }; if (!o.fabricSupply.sentToFactoryOn) { o.fabricSupply.sentToFactoryOn = at; o.fabricSupply.metresSent = l.sendQty; } }
         if (t.lines.every(x => x.sentOn || x.dropped)) { t.sentOn = at; t.by = by; t.dispatch = dispatch; }
         log(o, `${l.item} sent by Desai · ${l.sendQty} ${l.unit}${shipmentNo ? ` · shipment ${shipmentNo}` : ''} · invoice ${no} ₹${amount} mailed to the factory, merchandiser, production and finance`); },
         'Sent. The invoice is mailed to the factory, the merchandiser, production and finance, and logged on the PO.');
+    },
+    sendMaterials(orderId, items, shipmentNo, dispatch, mail) {
+      touch(db => { const o = db.orders.find(x => x.id === orderId); if (!o || !items.length) return;
+        const at = now(); const w = who(); const by = PEOPLE.find(p => p.name === w)?.role === 'materials' ? w : 'Desai';
+        const no = nextSupplyInvoiceNo(db); const inv: { item: string; qty: number; unit: string; rate: number; amount: number }[] = [];
+        items.forEach(it => { const t = o.transfers?.find(x => x.id === it.transferId); const l = t?.lines.find(x => x.idx === it.idx); if (!t || !l || l.sentOn || l.dropped) return;
+          l.sendQty = Math.max(0, Math.min(l.bomQty, it.qty)); l.sentOn = at; l.sentBy = by; l.shipmentNo = shipmentNo; l.dispatch = dispatch; l.invoiceNo = no; l.mail = mail;
+          inv.push({ item: l.item, qty: l.sendQty, unit: l.unit, rate: l.rate, amount: Math.round(l.sendQty * l.rate) });
+          if (o.bom[it.idx]?.kind === 'fabric' && o.fabricNominated) { o.fabricSupply = o.fabricSupply ?? { boughtOn: null, sentToFactoryOn: null, metresSent: null, receipt: null }; if (!o.fabricSupply.sentToFactoryOn) { o.fabricSupply.sentToFactoryOn = at; o.fabricSupply.metresSent = l.sendQty; } }
+          if (t.lines.every(x => x.sentOn || x.dropped)) { t.sentOn = at; t.by = by; t.dispatch = dispatch; } });
+        if (!inv.length) return; const amount = inv.reduce((a, x) => a + x.amount, 0);
+        const fabric = items.some(it => o.bom[it.idx]?.kind === 'fabric');
+        o.poInvoices = [...(o.poInvoices ?? []), { id: `inv-${Date.now().toString(36)}`, doc: 'invoice', direction: 'bsc-to-factory', kind: fabric ? 'fabric' : 'trim', no, amount, what: `${inv.map(x => `${x.item} ${x.qty} ${x.unit}`).join(', ')} sent by BSC · shipment ${shipmentNo}${dispatch ? ` · ${dispatch}` : ''}`, file: `${no.replace(/\//g, '-')}.pdf`, on: at, by, note: 'mailed when Desai sent it', lines: inv, mailedTo: [...mail.to, ...mail.cc], mailedOn: at }];
+        log(o, `Sent by ${by} · ${inv.length} item${inv.length > 1 ? 's' : ''} · shipment ${shipmentNo} · invoice ${no} ₹${amount} mailed to ${mail.to.join(', ')}`); },
+        'Sent. One invoice and one mail went for these items; anything left stays on the list.');
     },
     setBomHsn(orderId, idx, hsn) { touch(db => { const o = db.orders.find(x => x.id === orderId); const l = o?.bom[idx]; if (!o || !l) return; l.hsn = hsn; }); },
     newTransfer(orderId) {
@@ -1606,8 +1622,8 @@ const touch = (fn: (db: Db) => void, msg?: string, tone: Toast['tone'] = 'ok') =
       touch(db => { const o = db.orders.find(x => x.id === orderId); if (!o) return; const pt = QC_POINTS.find(p => p.key === point); if (!pt) return;
         o.qcChecks = o.qcChecks ?? []; o.qcChecks.push({ point, on: now(), by: who(), result, remarks, aesthetic: aesthetic || null, file: file || null });
         if (result === 'pass') { const m = o.milestones.find(x => x.key === pt.closes); if (m && !m.actual) m.actual = now(); }
-        log(o, `QC · ${pt.label} ${result === 'pass' ? 'passed' : 'failed'}${remarks ? ` · ${remarks}` : ''}${file ? ` · file ${file}` : ''}`); },
-        result === 'pass' ? 'Passed. The TNA block is logged; the merchandiser sees it.' : 'Failed with remarks. The factory corrects and resubmits; the merchandiser sees the remarks.');
+        log(o, `QC · ${pt.label} ${result === 'pass' ? 'passed' : result === 'note' ? 'remarks' : 'failed'}${remarks ? ` · ${remarks}` : ''}${file ? ` · file ${file}` : ''}`); },
+        result === 'pass' ? 'Passed. The TNA block is logged; the merchandiser sees it.' : result === 'note' ? 'Remarks saved. The factory and the merchandiser see them.' : 'Failed with remarks. The factory corrects and resubmits; the merchandiser sees the remarks.');
     },
     reviseTarget(orderId, field, to, why) {
       touch(db => { const o = db.orders.find(x => x.id === orderId); if (!o) return; const from = o[field];

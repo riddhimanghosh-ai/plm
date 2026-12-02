@@ -8,8 +8,8 @@ import { createPortal } from 'react-dom';
 import { useApp } from '../store';
 import type { ProductionOrder, FabricBy } from '../domain/types';
 import { fmtDate, fmtMoney, TODAY, addDays, iso } from '../domain/engines';
-import { FABRIC_BY_LABEL, TECH_PACK_ITEMS } from '../domain/reference';
-import { packOf, poDraftOf, deliveryLocationOf, needsHemmingOf, QUERY_FILES } from '../domain/rtwPack';
+import { FABRIC_BY_LABEL } from '../domain/reference';
+import { packOf, techPackFileOf, poDraftOf, deliveryLocationOf, needsHemmingOf, QUERY_FILES } from '../domain/rtwPack';
 import { Button, Field, Input, Select, fromDateInput, dateInput } from '../ui';
 
 const faint = { color: 'var(--ink-faint)' } as const;
@@ -57,7 +57,7 @@ export function QuoteFormModal({ o, vendorId, onClose }: { o: ProductionOrder; v
   const fileDetail: Record<string, string> = {
     'Style and production ask': `${o.category} · ${o.subCategory} · ${o.orderQty} pcs${o.semiStitched ? ' · semi-stitched' : ''}`,
     'Fabric info': [p.fabric.description, p.fabric.content, p.fabric.widthIn ? `${p.fabric.widthIn}"` : null].filter(Boolean).join(' · ') || 'see the file',
-    'Tech pack': TECH_PACK_ITEMS.filter(t => p.techPack[t.key as keyof typeof p.techPack]).map(t => t.label).join(', ') || 'see the file',
+    'Tech pack': techPackFileOf(p) ?? 'see the file',
     'Trim card': p.trimCard ?? `${(p.trimLines ?? []).length} trim lines`,
     'Size break-up': o.sizeBreakup.map(x => `${x.size}: ${x.qty}`).join(' · '),
     'BOM': `${o.bom.length} lines · ${o.bom.slice(0, 3).map(b => b.item).join(', ')}${o.bom.length > 3 ? '…' : ''}`,

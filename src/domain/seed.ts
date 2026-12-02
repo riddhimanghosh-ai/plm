@@ -79,14 +79,13 @@ const VENDORS: Vendor[] = [
   { id:'trimco',   name:'Trimco Accessories',   kind:'Trims', location:'Mumbai', region:'West', leadDays:18, onTimeRate:.88, moq:5000, blockWindowDays:0 },
   { id:'packwell', name:'Packwell',             kind:'Trims', location:'Vasai',  region:'West', leadDays:12, onTimeRate:.91, moq:2000, blockWindowDays:0 },
 ];
-/* 26 Nov 2026 (discovery): compliance on every factory — GST, HSN, bank, MSME, the cancelled cheque, certificates and
+/* 26 Nov 2026 (discovery): compliance on every factory — GST, bank, MSME, the cancelled cheque, certificates and
    the 45-day default terms. Two are still incomplete, so the database shows what is missing. */
 VENDORS.filter(v => v.kind === 'CMT factory' || v.kind === 'MTM factory').forEach((v, i) => {
   const st = ['27', '29', '33', '06', '24'][i % 5]; const pan = `${v.name.replace(/[^A-Z]/gi, '').toUpperCase().padEnd(5, 'X').slice(0, 5)}${String(1000 + i * 37).slice(-4)}${'ABCDEFGH'[i % 8]}`;
   const banks = ['HDFC Bank', 'ICICI Bank', 'State Bank of India', 'Axis Bank', 'Kotak Mahindra Bank'];
   const missing = i === 3 ? 'bank' : i === 6 ? 'cheque' : null;
-  v.compliance = { gstin: `${st}${pan}1Z${(i % 9) + 1}`, hsn: v.id === 'gseams' || v.id === 'zen' ? ['6203', '6205'] : ['6205'],
-    bank: missing === 'bank' ? { holder: v.name, account: null, ifsc: null, bank: null } : { holder: `${v.name} Garments Pvt Ltd`, account: String(5010000 + i * 7919).padStart(12, '0'), ifsc: `${banks[i % 5].slice(0, 4).toUpperCase()}000${1200 + i}`, bank: banks[i % 5] },
+  v.compliance = { gstin: `${st}${pan}1Z${(i % 9) + 1}`, bank: missing === 'bank' ? { holder: v.name, account: null, ifsc: null, bank: null } : { holder: `${v.name} Garments Pvt Ltd`, account: String(5010000 + i * 7919).padStart(12, '0'), ifsc: `${banks[i % 5].slice(0, 4).toUpperCase()}000${1200 + i}`, bank: banks[i % 5] },
     msme: { registered: i % 3 !== 2, udyam: i % 3 !== 2 ? `UDYAM-MH-${String(19 + i).padStart(2, '0')}-${String(4400100 + i * 311)}` : null },
     cheque: missing === 'cheque' ? null : `cancelled-cheque-${v.id}.pdf`, certificates: i % 2 ? [`gst-certificate-${v.id}.pdf`, `msme-certificate-${v.id}.pdf`] : [`gst-certificate-${v.id}.pdf`],
     termsDays: 45, fabricTerms: i % 4 === 1 ? 'fabric from BSC\'s vendor: the vendor\'s own terms, 30 days' : null,
@@ -1492,6 +1491,7 @@ const fullPack = (o: ProductionOrder, sentOn: string | null, sourcingDone = true
   techPack: Object.fromEntries(Object.entries(TP_NOTE).map(([k, v]) => [k, `${o.styleName.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 18)}-${v}`])),
   fabric: { description: o.fabricBrief ? `${o.fabricBrief.look}${o.fabricBrief.colour ? ` · ${o.fabricBrief.colour}` : ''}` : o.styleName, content: o.fabricBrief?.composition ?? '100% cotton', image: 'fabric-swatch.jpg', swatchAnalyser: `Option ${1 + (ordSeq % 3)} · phase ${1 + (ordSeq % 2)}`, cpm: o.costing.cpm ?? 240, widthIn: 58,
     vendorId: sourcingDone ? (o.fabricVendorId ?? 'sutra') : null, trimVendorId: sourcingDone ? 'trimco' : null, vendorFabricCode: sourcingDone ? (o.vendorFabricCode ?? `SOK#${24000 + ordSeq}`) : null, blockedMetres: sourcingDone ? (o.fabricBlocked ?? Math.ceil(o.orderQty * 1.7)) : null, readiness: sourcingDone ? (ordSeq % 2 ? 'available' : 'date') : null, readyOn: sourcingDone && !(ordSeq % 2) ? iso(addDays(TODAY, 6)) : null },
+  techPackFile: `${o.styleName.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 18)}-tech-pack.pdf`,
   trimCard: 'trim-card.pdf', sentOn, sentBy: sentOn ? 'Kunal' : null,
 });
 /* who supplies the cloth, chosen by category on the requirement */
@@ -1507,7 +1507,7 @@ orders.forEach((o, i) => {
   const sentOn = o.activity?.find(a => /^Sent to production/i.test(a.what))?.at ?? o.styleHandover;
   if (o.status === 'Requirement') {
     /* still with category: some parts in, sourcing's four fields in on every other one */
-    const p = fullPack(o, null, i % 2 === 0); const drop = ['sketch', 'specSheet', 'barcoding', 'packaging', 'howToMeasure'].slice(0, 1 + (i % 4)); drop.forEach(k => delete (p.techPack as Record<string, string>)[k]);
+    const p = fullPack(o, null, i % 2 === 0); const drop = ['sketch', 'specSheet', 'barcoding', 'packaging', 'howToMeasure'].slice(0, 1 + (i % 4)); drop.forEach(k => delete (p.techPack as Record<string, string>)[k]); if (i % 4 !== 3) p.techPackFile = null;
     if (i % 3 === 0) p.trimCard = null; p.clothBy = i % 6 === 5 ? null : clothFor(o, i); o.pack = p;
   } else if (o.status === 'Quoting' || o.status === 'Allocated') {
     o.pack = fullPack(o, sentOn);
@@ -1655,13 +1655,17 @@ orders.forEach(o => { if (!o.sizeBreakup?.length) return; const sum = (b: { qty:
   if (early) { early.sizeBreakup = []; early.sizesBy = null; early.queryEarly = true; } }
 /* 20 Nov 2026 (user): Desai comes in once, on the PO draft, before the approvers. Every raised PO where BSC supplies material
    carries his confirmation; one PO draft still waiting for approval is with him now. */
+/* 2 Dec 2026 (user: "don't keep it empty"): two PO drafts waiting for approval carry BSC-supplied lines, so Desai has drafts to confirm */
+orders.filter(o => !o.poNo && o.poApproval && !o.poApproval.decisions.length && o.status !== 'Cancelled').slice(0, 2).forEach((o, k) => {
+  o.bom.forEach(l => { if (l.suppliedBy) return; l.suppliedBy = l.kind === 'fabric' ? (k === 0 ? 'bsc' : 'factory') : l.kind === 'packaging' || l.item === 'Button' ? 'bsc' : 'factory';
+    if (l.rate == null) l.rate = l.kind === 'fabric' ? 240 : l.item === 'Button' ? 2 : l.kind === 'packaging' ? 12 : null; }); });
 { let waiting = 0; orders.forEach(o => { if (!o.poApproval && !o.poNo) return; if (o.status === 'Cancelled') return;
   const pcs = o.poDoc ? o.poDoc.lines.reduce((a, l) => a + l.sizes.reduce((x, y) => x + y.qty, 0), 0) || o.orderQty : o.orderQty;
   const lines = o.bom.map((l, idx) => ({ l, idx })).filter(({ l }) => supplyLinesOf(o).some(x => x.item === l.item) && l.qtyPerPc != null).map(({ l, idx }) => { const q = Math.round(l.qtyPerPc! * pcs * 100) / 100; const rate = l.rate ?? (l.kind === 'fabric' ? (o.pack?.fabric.rate ?? o.pack?.fabric.cpm ?? 0) : 0);
     return { idx, item: l.item, unit: l.unit, rate, bomQty: q, sendQty: q, rest: null, remark: null }; });
   if (!lines.length) return;
   const on = o.poApproval?.askedOn ?? (o.poDate ? iso(addDays(o.poDate, -2)) : iso(TODAY));
-  const pending = !o.poNo && !!o.poApproval && waiting < 1 && !o.poApproval.decisions.length; if (pending) waiting++;
+  const pending = !o.poNo && !!o.poApproval && waiting < 2 && !o.poApproval.decisions.length; if (pending) waiting++;
   o.stockCheck = { on, checkedOn: pending ? null : iso(addDays(on, 1)), by: pending ? null : 'Desai', lines }; }); }
 /* 26 Nov 2026: the HSN code on every BOM line, beside its GST */
 { const HSN: Record<string, string> = { Button: '9606', Pocketing: '5208', 'Wash-care label': '5807', 'Compostable inner Bag': '3923', 'Courier Bag': '3923', 'Packaging Box': '4819', 'Paper Bag': '4819', Flasher: '4821', 'Outer Hanger Bag': '3923', 'Outer Hanger': '3926', 'Additional Consumable': '5204' };

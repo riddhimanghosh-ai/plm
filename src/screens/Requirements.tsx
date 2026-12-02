@@ -262,9 +262,9 @@ export function NewRequirement({ onDone, initialMode }: { onDone: (id: string) =
   const [fab, setFab] = useState({ description: '', content: '100% cotton', swatchAnalyser: '', cpm: '', rate: '', widthIn: '58' });
   const [fabPhoto, setFabPhoto] = useState<File | null>(null);
   const [clothBy, setClothBy] = useState<'bsc' | 'bsc-vendor' | 'factory' | null>(null);   // who supplies the cloth: we send it, we give the vendor, or factory-held
-  /* tech pack — a file (pdf, doc or image) or a note per item */
+  /* tech pack — one PDF (2 Dec 2026); the AI draft leaves notes on what the PDF should cover */
   const [tp, setTp] = useState<Partial<Record<TechPackKey, string>>>({});
-  const [tpFiles, setTpFiles] = useState<Partial<Record<TechPackKey, File>>>({});
+  const [tpFile, setTpFile] = useState<File | null>(null);
   /* trim card — the file, and colour-wise trim references */
   const [trimFile, setTrimFile] = useState<File | null>(null); const [trimName, setTrimName] = useState('');
   const [trimLines, setTrimLines] = useState<{ colour: string; item: string; supplierCode: string; image: string }[]>([]);
@@ -280,11 +280,11 @@ export function NewRequirement({ onDone, initialMode }: { onDone: (id: string) =
   /* 18 Nov 2026: one part at a time, picked from the toggles; the stacked and blocks layouts are gone */
   const view = 'tabs' as 'stacked' | 'blocks' | 'tabs';
   const [bomFrom, setBomFrom] = useState<string | null>(null);
-  const tpDone = TECH_PACK_ITEMS.filter(it => (tp[it.key] ?? '').trim() || tpFiles[it.key]).length;
+  const tpDone = tpFile ? 1 : 0;
   const PARTS = [
     { k:'ask', label:'Style and production ask', ok: !!style.trim() && !!Number(qty) },
     { k:'fabric', label:'Fabric information', ok: !!clothBy && !!fab.description.trim() && !!fab.cpm && !!(fabPhoto || fab.swatchAnalyser) },
-    { k:'tech', label:'Tech pack', ok: tpDone === TECH_PACK_ITEMS.length, n: `${tpDone}/${TECH_PACK_ITEMS.length}` },
+    { k:'tech', label:'Tech pack', ok: !!tpFile },
     { k:'trim', label:'Trim card', ok: !!(trimFile || trimName.trim()) },
     { k:'bom', label:'BOM / consumption', ok: bom.length > 0 },
     { k:'delivery', label:'Delivery instruction', ok: true },
@@ -292,7 +292,7 @@ export function NewRequirement({ onDone, initialMode }: { onDone: (id: string) =
   const [tab, setTab] = useState('ask');
   /* 19 Nov 2026: the fields the form needs before it can be sent show in amber until filled */
   const formRef = useRef<HTMLDivElement>(null);
-  useFlagEmpty(formRef, ['Style / design', 'Order qty', 'Fabric description', 'CPM', ...(fabPhoto || fab.swatchAnalyser.trim() ? [] : ['Photo of the physical fabric', 'Option / phase']), 'Trim card', ...TECH_PACK_ITEMS.map(t => t.label)]);
+  useFlagEmpty(formRef, ['Style / design', 'Order qty', 'Fabric description', 'CPM', ...(fabPhoto || fab.swatchAnalyser.trim() ? [] : ['Photo of the physical fabric', 'Option / phase']), 'Trim card', 'Tech pack PDF']);
   const show = (k: string) => view !== 'tabs' || tab === k;
   const tabIndex = PARTS.findIndex(x => x.k === tab);
   const fileBtn = (label: string, file: File | null | undefined, onFile: (f: File | null) => void) => <label className="file-btn"><input type="file" accept=".pdf,.doc,.docx,image/*" onChange={e => onFile(e.target.files?.[0] ?? null)} />{file ? <span className="file-on">📎 {file.name}</span> : <span>{label}</span>}</label>;
@@ -305,12 +305,12 @@ export function NewRequirement({ onDone, initialMode }: { onDone: (id: string) =
       fabricBrief: { look: fab.description.trim() || style.trim(), composition: fab.content.trim() || null, colour: colours.split(/[,;]/)[0]?.trim() || null, weightGsm: null, referenceFabricId: null, notes: brief.trim() },
       bom: bom.map(l => l.kind === 'fabric' ? { ...l, item: (fab.description.trim() || style.trim()) } : l).filter(l => l.item.trim()),
     });
-    const techPack: Partial<Record<TechPackKey, string>> = {}; TECH_PACK_ITEMS.forEach(it => { const f = tpFiles[it.key]; const v = f ? f.name : (tp[it.key] ?? '').trim(); if (v) techPack[it.key] = v; });
-    updatePack(id, { techPack, fabric: { description: fab.description.trim() || null, content: fab.content.trim() || null, image: fabPhoto?.name ?? null, swatchAnalyser: fab.swatchAnalyser.trim() || null, cpm: fab.cpm === '' ? null : Number(fab.cpm), rate: fab.rate === '' ? null : Number(fab.rate), widthIn: fab.widthIn === '' ? null : Number(fab.widthIn) },
+    const techPack: Partial<Record<TechPackKey, string>> = {}; TECH_PACK_ITEMS.forEach(it => { const v = (tp[it.key] ?? '').trim(); if (v) techPack[it.key] = v; });
+    updatePack(id, { techPack, techPackFile: tpFile?.name ?? null, fabric: { description: fab.description.trim() || null, content: fab.content.trim() || null, image: fabPhoto?.name ?? null, swatchAnalyser: fab.swatchAnalyser.trim() || null, cpm: fab.cpm === '' ? null : Number(fab.cpm), rate: fab.rate === '' ? null : Number(fab.rate), widthIn: fab.widthIn === '' ? null : Number(fab.widthIn) },
       trimCard: trimFile?.name ?? (trimName.trim() || null), trimLines: trimLines.map(x => ({ colour: x.colour, item: x.item, supplierCode: x.supplierCode || null, image: x.image || null })), colours: colours.split(/[,;]/).map(x => x.trim()).filter(Boolean), brief: brief.trim() || null, clothBy });
     /* the files ride on the record under the label of the part they belong to */
     const jobs: Promise<void>[] = [];
-    TECH_PACK_ITEMS.forEach(it => { const f = tpFiles[it.key]; if (f) jobs.push(attachFiles('order', id, 'Tech pack', it.label, [f])); });
+    if (tpFile) jobs.push(attachFiles('order', id, 'Tech pack', null, [tpFile]));
     if (fabPhoto) jobs.push(attachFiles('order', id, 'Fabric photo', null, [fabPhoto]));
     if (trimFile) jobs.push(attachFiles('order', id, 'Trim card', null, [trimFile]));
     if (askFiles.length) jobs.push(attachFiles('order', id, 'Style sheet', 'Style and production ask', askFiles));
@@ -350,7 +350,7 @@ export function NewRequirement({ onDone, initialMode }: { onDone: (id: string) =
         <div className="flex items-center gap-2 flex-wrap"><b className="text-[13px]">Design brief</b><span className="pill ai-pill">✦ AI</span></div>
         <textarea className="input" rows={3} value={brief} onChange={e => setBrief(e.target.value)} placeholder="Relaxed oxford shirt, button-down collar, single chest pocket, mother-of-pearl buttons, box-pleat back, folded in a kraft box…" style={{ fontFamily:'inherit', fontSize:12.5, lineHeight:1.4, width:'100%' }} />
         <div className="pt-1 flex items-center gap-2"><Button size="sm" variant="primary" disabled={brief.trim().length < 10} onClick={() => { const d = draftFromBrief(brief, style || 'the style');
-          setTp(x => { const n = { ...x }; TECH_PACK_ITEMS.forEach(it => { if (!(n[it.key] ?? '').trim() && !tpFiles[it.key]) n[it.key] = d.techPack[it.key]; }); return n; });
+          setTp(x => { const n = { ...x }; TECH_PACK_ITEMS.forEach(it => { if (!(n[it.key] ?? '').trim()) n[it.key] = d.techPack[it.key]; }); return n; });
           setFab(x => ({ ...x, description: x.description || d.fabric.description, content: x.content && x.content !== '100% cotton' ? x.content : d.fabric.content }));
           setTrimName(n => n || 'drafted trim card'); setTrimLines(l => l.length ? l : d.trimLines.map(t => ({ colour: t.colour, item: t.item, supplierCode: '', image: '' })));
           setBriefDrafted(true); }}>✦ Draft tech pack, fabric and trim card</Button>{briefDrafted && <span className="text-[12px]" style={{ color:'var(--good)' }}>Drafted. Check the tabs.</span>}</div>
@@ -371,10 +371,11 @@ export function NewRequirement({ onDone, initialMode }: { onDone: (id: string) =
       <div className="cap pt-2 flex items-center gap-2">Sourcing adds <span className="pill role-sourcing">Sreekanth</span></div>
       <div className="text-[12px]" style={faint}>Cloth vendor · vendor fabric code · blocked quantity with the vendor · readiness (available now, or under manufacture with a supply date) · trim vendor · yarn vendor for knits</div>
     </Section>}
-    {show('tech') && <Section title="Tech pack" collapsible={false} right={<span className="text-[11.5px]" style={faint}>{tpDone} of {TECH_PACK_ITEMS.length} · pdf, doc or image per item</span>}>
-      <div className="grid gap-x-4 gap-y-2" style={{ gridTemplateColumns:'repeat(auto-fit, minmax(300px, 1fr))' }}>
-        {TECH_PACK_ITEMS.map(it => <div key={it.key}><Field label={it.label}><div className="flex gap-1.5 items-center">{fileBtn('Attach', tpFiles[it.key], f => setTpFiles(x => ({ ...x, [it.key]: f ?? undefined }))) }<Input value={tp[it.key] ?? ''} onChange={e => setTp(x => ({ ...x, [it.key]: e.target.value }))} placeholder="or a note" style={{ flex:1 }} /></div></Field></div>)}
-      </div>
+    {show('tech') && <Section title="Tech pack" collapsible={false} right={<span className="text-[11.5px]" style={faint}>one PDF</span>}>
+      <Field label="Tech pack PDF" hint="one PDF with every page of the tech pack"><div className="flex gap-2 items-center flex-wrap"><label className="file-btn"><input type="file" accept=".pdf" onChange={e => setTpFile(e.target.files?.[0] ?? null)} />{tpFile ? <span className="file-on">📎 {tpFile.name}</span> : 'Upload PDF'}</label>{tpFile && <button type="button" className="vlink text-[12px]" onClick={() => setTpFile(null)}>remove</button>}</div></Field>
+      <div className="text-[12px] pt-1" style={faint}>The PDF covers {TECH_PACK_ITEMS.map(t => t.label.toLowerCase()).join(', ')}.</div>
+      {TECH_PACK_ITEMS.some(it => (tp[it.key] ?? '').trim()) && <details className="pt-2 text-[12px]" open><summary className="vlink">✦ AI draft notes for the PDF</summary>
+        <div className="pt-1">{TECH_PACK_ITEMS.filter(it => (tp[it.key] ?? '').trim()).map(it => <div key={it.key}><b>{it.label}</b> <span style={{ color:'var(--ink-soft)' }}>{tp[it.key]}</span></div>)}</div></details>}
     </Section>}
     {show('trim') && <Section title="Trim card" collapsible={false}>
       <div className="flex gap-2 items-center flex-wrap pb-2">{fileBtn('Attach the trim card (pdf, doc or image)', trimFile, setTrimFile)}<span className="text-[12px]" style={faint}>or</span><Input value={trimName} onChange={e => setTrimName(e.target.value)} placeholder="file name / note" style={{ width: 220 }} /></div>

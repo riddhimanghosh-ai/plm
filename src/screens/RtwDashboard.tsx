@@ -17,7 +17,7 @@ export function RtwDashboard() {
   const otif = recent.filter(o => otifOf(o) === 'OTIF').length; const otifPct = recent.length ? Math.round(otif * 100 / recent.length) : null;
   const late = open.filter(o => (riskOf(o).bufferDays ?? 0) < 0);
   const critical = open.filter(o => riskOf(o).risk === 'critical');
-  const checks = orders.flatMap(o => o.qcChecks ?? []); const firstChecks = orders.flatMap(o => { const seen = new Set<string>(); return (o.qcChecks ?? []).filter(c => { if (seen.has(c.point)) return false; seen.add(c.point); return true; }); });
+  const checks = orders.flatMap(o => o.qcChecks ?? []); const firstChecks = orders.flatMap(o => { const seen = new Set<string>(); return (o.qcChecks ?? []).filter(c => c.result !== 'note').filter(c => { if (seen.has(c.point)) return false; seen.add(c.point); return true; }); });
   const firstPass = firstChecks.length ? Math.round(firstChecks.filter(c => c.result === 'pass').length * 100 / firstChecks.length) : null;
   const queries = orders.filter(o => !o.poNo && o.costQuery); const queriesLate = queries.filter(o => daysAgo(o.costQuery!.deadline) > 0 && o.costQuery!.replies.length < o.costQuery!.factoryIds.length);
   const revise = orders.filter(o => targetReviseOpenOf(o).open);

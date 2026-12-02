@@ -108,7 +108,7 @@ export function Qc() {
     </>}
     {tab === 'log' && <QcLog orders={db.orders.filter(o => o.poNo)} onOpen={id => set('open', id)} factoryName={factoryName} />}
     <Drawer open={!!active} onClose={() => set('open', null)} title={active?.poNo ?? ''} subtitle={active && <span>{active.styleName} · {factoryName(active.vendorId)} · {active.orderQty} pcs</span>}>
-      {active && <RtwRequirement key={active.id} o={active} initial="tna" />}
+      {active && <RtwRequirement key={active.id} o={active} initial="tna" scope="qc" />}
     </Drawer>
   </Page>;
 }

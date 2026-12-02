@@ -71,7 +71,7 @@ export function VendorDb({ kind, bare }: { kind: Kind; bare?: boolean }) {
   return <Page title={kind === 'factory' ? 'Factory database' : 'Cloth vendor database'} lede={kind === 'factory' ? 'Every factory with where it is and what it specialises in; counter sourcing recommends from here by category.' : 'Every cloth and trim vendor with what it supplies; the vendor picker on a requirement puts the ones that supply that cloth first.'}>{body}</Page>;
 }
 
-/* 26 Nov 2026 (discovery): what BSC holds on every factory — GST, HSN, bank, MSME, the cancelled cheque, certificates —
+/* 26 Nov 2026 (discovery): what BSC holds on every factory — GST, bank, MSME, the cancelled cheque, certificates —
    and its payment terms: 45 days by default, the fabric-supplier terms as discussed, and any exception agreed offline */
 const fileBtn = (label: string, on: (name: string) => void, multiple = false) => <label className="file-btn"><input type="file" multiple={multiple} accept=".pdf,.jpg,.jpeg,.png" onChange={e => Array.from(e.target.files ?? []).forEach(x => on(x.name))} />{label}</label>;
 function ComplianceForm({ c, set }: { c: FactoryCompliance; set: (c: FactoryCompliance) => void }) {
@@ -83,7 +83,6 @@ function ComplianceForm({ c, set }: { c: FactoryCompliance; set: (c: FactoryComp
     <div className="flex items-center gap-2 pb-2" style={{ borderTop: '1px solid var(--line-soft)', paddingTop: 12 }}><h3>Compliance and payment</h3>{gaps.length ? <Pill tone="risk">missing {gaps.join(', ')}</Pill> : <Pill tone="good">complete</Pill>}</div>
     <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))' }}>
       <Field label="GST number (GSTIN)"><Input value={c.gstin ?? ''} onChange={e => set({ ...c, gstin: e.target.value || null })} placeholder="27ABCDE1234F1Z5" style={red(c.gstin)} /></Field>
-      <Field label="HSN codes" hint="comma-separated, as on its invoices"><Input value={c.hsn.join(', ')} onChange={e => set({ ...c, hsn: e.target.value.split(/[,;\s]+/).map(x => x.trim()).filter(Boolean) })} placeholder="6205, 6203" style={red(c.hsn.length)} /></Field>
       <Field label="MSME"><Select value={c.msme.registered ? 'yes' : 'no'} onChange={v => set({ ...c, msme: { ...c.msme, registered: v === 'yes' } })} options={[{ value: 'yes', label: 'Registered' }, { value: 'no', label: 'Not registered' }]} /></Field>
       {c.msme.registered && <Field label="Udyam number"><Input value={c.msme.udyam ?? ''} onChange={e => set({ ...c, msme: { ...c.msme, udyam: e.target.value || null } })} placeholder="UDYAM-MH-19-0012345" style={red(c.msme.udyam)} /></Field>}
     </div>
