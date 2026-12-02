@@ -28,6 +28,20 @@ function FilesBar({ fs, edit, set }: { fs: MailFile[]; edit: boolean; set: (f: M
     {!fs.length && !edit && <span className="gm-fnone">no files on this mail</span>}</div>;
 }
 
+/* 2 Dec 2026: To and Cc as address chips: × removes one, + adds another (Enter, comma or Tab adds it) */
+const isAddr = (a: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(a);
+function AddrRow({ label, value, set }: { label: string; value: string; set: (v: string) => void }) {
+  const list = value.split(/[,;\s]+/).map(x => x.trim()).filter(Boolean);
+  const [adding, setAdding] = useState(false); const [draft, setDraft] = useState('');
+  const commit = () => { const add = draft.split(/[,;\s]+/).map(x => x.trim()).filter(Boolean); if (add.length) set([...list, ...add.filter(a => !list.includes(a))].join(', ')); setDraft(''); };
+  return <div className="gm-c-row gm-addr"><span>{label}</span>
+    <div className="gm-chips">{list.map(a => <span key={a} className={`gm-chip${isAddr(a) ? '' : ' bad'}`} title={isAddr(a) ? a : 'this does not look like an email address'}>{a}<button type="button" onClick={() => set(list.filter(x => x !== a).join(', '))} aria-label={`remove ${a}`}>×</button></span>)}
+      {adding ? <input autoFocus className="gm-chip-in" value={draft} placeholder="name@company.com" onChange={e => setDraft(e.target.value)}
+          onKeyDown={e => { if (e.key === 'Enter' || e.key === ',' || e.key === 'Tab') { if (draft.trim()) { e.preventDefault(); commit(); } } else if (e.key === 'Escape') { setAdding(false); setDraft(''); } else if (e.key === 'Backspace' && !draft && list.length) set(list.slice(0, -1).join(', ')); }}
+          onBlur={() => { commit(); setAdding(false); }} />
+        : <button type="button" className="gm-plus" onClick={() => setAdding(true)} title={`add ${label === 'To' ? 'a recipient' : 'someone in cc'}`}>+ {label === 'To' ? 'To' : 'Cc'}</button>}</div></div>;
+}
+
 export function MailPreviewModal({ mail: mail0, sentOn, onClose, onSave, onSend, sendLabel, getFiles, onFiles }: { mail: Mail; sentOn: string | null; onClose: () => void; onSave?: (m: Mail) => void; onSend?: (m: Mail, files?: MailFile[]) => void; sendLabel?: string; getFiles?: () => MailFile[]; onFiles?: (f: MailFile[]) => void }) {
   const [fs, setFs0] = useState<MailFile[] | null>(() => { try { return getFiles ? getFiles() : null; } catch { return []; } });
   const setFs = (f: MailFile[]) => { setFs0(f); onFiles?.(f); };
@@ -62,8 +76,8 @@ export function MailPreviewModal({ mail: mail0, sentOn, onClose, onSave, onSend,
         </aside>
         {edit ? <section className="gm-read gm-compose-box">
           <div className="gm-c-h">Edit message</div>
-          <label className="gm-c-row"><span>To</span><input value={toTxt} onChange={e => setToTxt(e.target.value)} placeholder="name@company.com, another@company.com" /></label>
-          <label className="gm-c-row"><span>Cc</span><input value={ccTxt} onChange={e => setCcTxt(e.target.value)} placeholder="separate addresses with commas" /></label>
+          <AddrRow label="To" value={toTxt} set={setToTxt} />
+          <AddrRow label="Cc" value={ccTxt} set={setCcTxt} />
           <label className="gm-c-row"><span>Subject</span><input value={d.subject} onChange={e => setD(x => ({ ...x, subject: e.target.value }))} /></label>
           <RichMailEditor key={`${edit}`} html={d.html ?? textToHtml(d.body)} onChange={(html, text) => setD(x => ({ ...x, html, body: text }))} />
           {fs ? <FilesBar fs={fs} edit={canEdit} set={setFs} /> : <div className="gm-c-att">{mail.attachments.map(a => <span key={a}>📎 {fileOf(a).name}</span>)}</div>}
