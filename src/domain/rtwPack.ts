@@ -4,7 +4,7 @@
    the PO, the invoice to the warehouse). */
 import type { Db, ProductionOrder, QcCheck, QcPoint, RequirementPack, Vendor, CostReply, PoDoc, PoLine, FabricBy, BomLine, TransferNote, MarketingDetails, SuppliedBy, FactoryBuy, FactoryCompliance } from './types';
 import { TECH_PACK_ITEMS, QC_POINTS, DELIVERY_LOCATIONS, PEOPLE } from './reference';
-import { fmtDate, daysAgo, addDays, iso, daysBetween, costingOf, receiptOf, netOf, TODAY } from './engines';
+import { fmtDate, daysAgo, addDays, iso, daysBetween, costingOf, receiptOf, netOf, TODAY, bomQtyOf } from './engines';
 
 export const EMPTY_PACK: RequirementPack = { techPack: {}, techPackFile: null, fabric: { description: null, content: null, image: null, swatchAnalyser: null, cpm: null, widthIn: null, vendorId: null, vendorFabricCode: null, blockedMetres: null, readiness: null, readyOn: null }, trimCard: null, trimLines: [], colours: [], brief: null, sentOn: null, sentBy: null };
 export const packOf = (o: ProductionOrder): RequirementPack => o.pack ?? EMPTY_PACK;
@@ -223,7 +223,7 @@ export const supplyInvoicesOf = (o: ProductionOrder) => (o.poInvoices ?? []).fil
 export function supplyLinesOf(o: ProductionOrder, clothBy?: FabricBy | null) {
   const pcs = o.poDoc ? poTotalsOf(o.poDoc).pcs : o.orderQty;
   return o.bom.filter(l => suppliedByOf(o, l, clothBy) === 'bsc' && l.qtyPerPc != null).map(l => {
-    const qty = Math.round(l.qtyPerPc! * pcs * 100) / 100;
+    const qty = bomQtyOf(l, pcs)!;
     const rate = l.rate ?? (l.kind === 'fabric' ? (o.pack?.fabric.rate ?? o.pack?.fabric.cpm ?? 0) : 0);
     return { item: l.item, qty, unit: l.unit, rate, amount: Math.round(qty * rate) };
   });
@@ -508,7 +508,7 @@ export function itemLinesOf(o: ProductionOrder) {
   const allIn = o.status === 'Closed' || (!!o.fabricReady && !!o.trimsReady);
   return o.bom.map((l, idx) => {
     const who = whoSuppliesOf(o, idx); const pfs = l.kind === 'fabric' ? (o.poFabrics ?? []) : [];
-    const need = pfs.length ? pfs.reduce((a, f) => a + (f.metresNeeded ?? 0), 0) : Math.ceil((l.qtyPerPc ?? 0) * o.orderQty * (l.kind === 'fabric' ? 1.03 : 1));
+    const need = pfs.length ? pfs.reduce((a, f) => a + (f.metresNeeded ?? 0), 0) : Math.ceil(bomQtyOf({ ...l, qtyPerPc: l.qtyPerPc ?? 0 }, o.orderQty)!);
     const m = (o.materials ?? []).find(x => x.bomIndex === idx);
     let state: ItemState; let label: string; let detail: string | null = null; let got: number | null = null; let on: string | null = null;
     if (who === 'bsc') {

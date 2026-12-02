@@ -1421,3 +1421,9 @@ table.fab-t tfoot td { border-top: 1.5px solid var(--line); background: var(--su
   .gm-chip-in { min-width: 140px; }
   .bom-up-box { padding: 10px; }
 }
+
+/* 2 Dec 2026: finance's credit / debit note: PO search */
+.note-hits { display: flex; flex-direction: column; margin-top: 6px; max-height: 300px; overflow-y: auto; }
+.note-hit { display: grid; grid-template-columns: 110px 1fr auto; gap: 10px; text-align: left; padding: 8px 10px; border-radius: 8px; font-size: 13px; align-items: baseline; }
+.note-hit:hover { background: var(--surface-2); }
+@media (max-width: 640px) { .note-hit { grid-template-columns: 1fr; gap: 2px; } }

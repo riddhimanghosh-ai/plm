@@ -5,6 +5,7 @@ import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { BSC_LOGO_PNG } from './logoData';
 import type { Db, ProductionOrder, PoInvoice, PoDoc } from './types';
+import { bomQtyOf } from './engines';
 import { poVendorsOf, poTotalsOf, rawMaterialsOf, poGroupOf, termsOf } from './rtwPack';
 
 export const SELLER = { name: 'Bombay Shirt Company Pvt. Ltd.', addr: 'Unit 4, Sun Mill Compound, Lower Parel, Mumbai 400013, Maharashtra', gstin: '27AAECB1234F1Z5', state: 'Maharashtra (27)', bank: 'HDFC Bank · A/c 5020 0012 3456 78 · IFSC HDFC0000060' };
@@ -76,7 +77,7 @@ export function invoicePdfOf(db: Db, o: ProductionOrder, inv: PoInvoice, sample 
 }
 /* a sample invoice for a style that has none yet: the BOM's own lines, as if BSC sent them, so the format can be seen */
 export function sampleInvoiceOf(o: ProductionOrder): PoInvoice {
-  const pcs = o.orderQty; const lines = o.bom.filter(l => l.qtyPerPc != null).slice(0, 6).map(l => { const qty = Math.round(l.qtyPerPc! * pcs * 100) / 100; const rate = l.rate ?? (l.kind === 'fabric' ? (o.pack?.fabric.rate ?? o.pack?.fabric.cpm ?? 240) : l.unit === 'pc' ? 3 : 30); return { item: l.item, qty, unit: l.unit, rate, amount: Math.round(qty * rate) }; });
+  const pcs = o.orderQty; const lines = o.bom.filter(l => l.qtyPerPc != null).slice(0, 6).map(l => { const qty = bomQtyOf(l, pcs)!; const rate = l.rate ?? (l.kind === 'fabric' ? (o.pack?.fabric.rate ?? o.pack?.fabric.cpm ?? 240) : l.unit === 'pc' ? 3 : 30); return { item: l.item, qty, unit: l.unit, rate, amount: Math.round(qty * rate) }; });
   return { id: 'sample', doc: 'invoice', direction: 'bsc-to-factory', kind: 'fabric', no: 'BSC/INV/SAMPLE', amount: lines.reduce((a, l) => a + l.amount, 0), what: 'Sample invoice', file: 'BSC-INV-SAMPLE.pdf', on: new Date().toISOString(), by: 'PLM', note: 'sample', lines };
 }
 

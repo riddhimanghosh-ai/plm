@@ -9,7 +9,7 @@ import { persist, createJSONStorage } from 'zustand/middleware';
 import type { MarketingDetails, TransferNote, SuppliedBy, PoApproval, ApproverRole, PoDoc, TechPackKey, RequirementPack, CostReply, QcPoint, CutRatioTrigger, PoInvoice, EwayBill, FactoryBuy, FactoryCompliance, FabricBy, MailDraft, PrepStep, PrepEvent, VendorKind, Fabric, ConceptDesign, SourcingMode, ResolutionStep, StockWriteOff, Grn, Attachment, AttachmentKind, Concept, ConceptFabricOption, OptionRequest, OrderSpec, OrderMeasurements, PatternFlags, SheetOptionKey, MeasureKey, Db, RoleId, ProductionOrder, GarmentCategory, FabricQuote, Milestone, Escalation, RtwOption, BomLine, Costing, ThreadKind, ReturnCase, CustomerOrder, StockRequest, Launch, LaunchPiece, CustomerOrderStage, ExtraFabricRequest, OrderTag, SampleRound, QcAudit, Vendor, TrackerConfig, PlanningReview, LaunchDeskStep, LaunchCodeDetails, SampleStage } from './domain/types';
 import { SEED } from './domain/seed';
 import { putFile, deleteFile, clearFiles } from './domain/files';
-import { fmtDate, prepOf, trimCoverageOf, storeInboundOf, sheetEditMode, factoryLoadOf, type StoreInboundKind, buildMilestones, applyTrackerConfig, daysBetween, addDays, iso, TODAY, defaultBom, defaultCosting, parseMentions, defaultLaunchPieces, consumptionFor, defaultMaterials, mintBespokeCode } from './domain/engines';
+import { bomQtyOf, fmtDate, prepOf, trimCoverageOf, storeInboundOf, sheetEditMode, factoryLoadOf, type StoreInboundKind, buildMilestones, applyTrackerConfig, daysBetween, addDays, iso, TODAY, defaultBom, defaultCosting, parseMentions, defaultLaunchPieces, consumptionFor, defaultMaterials, mintBespokeCode } from './domain/engines';
 const SAMPLE_STAGES: SampleStage[] = ['prototype', 'sample', 'trial'];
 const STAGE_NAME: Record<SampleStage, string> = { prototype: 'Prototype', sample: 'Sampling cycle', trial: 'Trial cycle' };
 import { BOM_MULTI_OPTIONS, RTW_ONLY } from './domain/edition';
@@ -399,7 +399,7 @@ function applyDesai(db: Db, o: ProductionOrder, lines: TransferNote['lines'], re
    a changed quantity shows what it was; what is already sent stays as sent */
 function reviseSendList(db: Db, o: ProductionOrder, rev: number) {
   const pcs = o.poDoc ? poTotalsOf(o.poDoc).pcs : o.orderQty; const at = now();
-  const need = new Map(o.bom.map((l, idx) => ({ l, idx })).filter(({ l }) => suppliedByOf(o, l) === 'bsc' && l.qtyPerPc != null).map(({ l, idx }) => [idx, Math.round(l.qtyPerPc! * pcs * 100) / 100]));
+  const need = new Map(o.bom.map((l, idx) => ({ l, idx })).filter(({ l }) => suppliedByOf(o, l) === 'bsc' && l.qtyPerPc != null).map(({ l, idx }) => [idx, bomQtyOf(l, pcs)!]));
   (o.transfers ?? []).forEach(t => { if (t.sentOn) return; t.lines.forEach(l => { if (l.sentOn || l.dropped) return; const q = need.get(l.idx) ?? 0;
     if (!q) l.dropped = { on: at, why: `not needed on revision ${rev} of the PO` };
     else if (q !== l.bomQty) { l.was = l.bomQty; l.bomQty = q; l.sendQty = q; } }); });
@@ -408,7 +408,7 @@ function reviseSendList(db: Db, o: ProductionOrder, rev: number) {
 }
 function makeStockCheck(o: ProductionOrder, pcsOn?: number) {
   const pcs = pcsOn || o.orderQty || 0;
-  const lines = o.bom.map((l, idx) => ({ l, idx })).filter(({ l }) => suppliedByOf(o, l) === 'bsc' && l.qtyPerPc != null).map(({ l, idx }) => { const q = Math.round(l.qtyPerPc! * pcs * 100) / 100;
+  const lines = o.bom.map((l, idx) => ({ l, idx })).filter(({ l }) => suppliedByOf(o, l) === 'bsc' && l.qtyPerPc != null).map(({ l, idx }) => { const q = bomQtyOf(l, pcs)!;
     const rate = l.rate ?? (l.kind === 'fabric' ? (o.pack?.fabric.rate ?? o.pack?.fabric.cpm ?? 0) : 0);
     return { idx, item: l.item, unit: l.unit, rate, bomQty: q, sendQty: q, rest: null, remark: null }; });
   if (!lines.length) return;
@@ -420,7 +420,7 @@ function makeTransfer(db: Db, o: ProductionOrder, only?: number[]) {
   const open = (o.transfers ?? []).find(t => !t.sentOn);
   const cand = only ? o.bom.map((l, idx) => ({ l, idx })).filter(x => only.includes(x.idx)) : untransferredOf(o).concat(open ? open.lines.map(x => ({ l: o.bom[x.idx], idx: x.idx })) : []);
   const seen = new Set<number>();
-  const lines = cand.filter(x => x.l && !seen.has(x.idx) && (seen.add(x.idx), true)).map(({ l, idx }) => { const q = Math.round(l.qtyPerPc! * pcs * 100) / 100;
+  const lines = cand.filter(x => x.l && !seen.has(x.idx) && (seen.add(x.idx), true)).map(({ l, idx }) => { const q = bomQtyOf(l, pcs)!;
     const rate = l.rate ?? (l.kind === 'fabric' ? (o.pack?.fabric.rate ?? o.pack?.fabric.cpm ?? 0) : 0);
     return { idx, item: l.item, unit: l.unit, rate, bomQty: q, sendQty: q, rest: null, remark: null }; });
   if (!lines.length) return;
@@ -429,7 +429,7 @@ function makeTransfer(db: Db, o: ProductionOrder, only?: number[]) {
   o.transfers = open ? (o.transfers ?? []).map(x => x.id === open.id ? t : x) : [...(o.transfers ?? []), t];
   (o.activity = o.activity ?? []).push({ at: new Date(TODAY).toISOString(), who: 'PLM', what: `Transfer note ${t.no} ${open ? 'rewritten' : 'written'} for what BSC sends · ${lines.length} line${lines.length === 1 ? '' : 's'} · with Desai` });
 }
-const SEED_VERSION = 196;
+const SEED_VERSION = 197;
 const now = () => new Date(TODAY.getTime() + (Date.now() - BOOT)).toISOString();
 
 let saveWarned = false;
@@ -1773,7 +1773,7 @@ const touch = (fn: (db: Db) => void, msg?: string, tone: Toast['tone'] = 'ok') =
       touch(db => { const o = db.orders.find(x => x.id === orderId); const l = o?.bom[idx]; if (!o || !l) return;
         const was = o.factoryBuys?.[String(idx)] ?? { poNo: null, orderedOn: null, expectedOn: null, receivedOn: null, receivedQty: null, note: null, by: null, on: null };
         const fb = { ...was, ...patch, by: who(), on: now() }; o.factoryBuys = { ...(o.factoryBuys ?? {}), [String(idx)]: fb };
-        const need = Math.ceil((l.qtyPerPc ?? 0) * o.orderQty * (l.kind === 'fabric' ? 1.03 : 1));
+        const need = Math.ceil(bomQtyOf({ ...l, qtyPerPc: l.qtyPerPc ?? 0 }, o.orderQty)!);
         if (l.kind === 'fabric' && !o.fabricNominated) {   // the cloth keeps feeding the TNA's Fabric PO and Fabric ETA, as before
           o.factoryCloth = { vendor: l.vendor ?? o.factoryCloth?.vendor ?? null, poNo: fb.poNo, poOn: fb.orderedOn, metres: o.factoryCloth?.metres ?? need, receivedOn: fb.receivedOn, metresReceived: fb.receivedQty, note: fb.note };
           const po = o.milestones.find(m => m.key === 'Fabric PO'); if (po && fb.orderedOn && !po.actual) po.actual = fb.orderedOn;

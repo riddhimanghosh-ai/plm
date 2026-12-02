@@ -8,7 +8,7 @@ import type { ProductionOrder } from '../domain/types';
 import { fmtDate, fmtMoney } from '../domain/engines';
 import { poLedgerOf, payDueOf } from '../domain/rtwPack';
 import { Page, Card, Pill, Empty, Tabs, Stats, Input, Button, MultiFilter, passes, downloadXlsx } from '../ui';
-import { PayDialog, FinanceDrawer, useFinanceUrl } from './Finance';
+import { PayDialog, FinanceDrawer, useFinanceUrl, NoteDialog } from './Finance';
 
 type UpRow = { poNo: string; on: string; amount: number; ref: string | null; note: string | null; match: ProductionOrder | null; problem: string | null };
 const toIso = (v: unknown): string | null => { if (v instanceof Date) return v.toISOString(); const d = new Date(String(v ?? '')); return isNaN(d.getTime()) ? null : d.toISOString(); };
@@ -16,7 +16,7 @@ const toIso = (v: unknown): string | null => { if (v instanceof Date) return v.t
 export function Payments() {
   const { db, addPoPayments } = useApp();
   const u = useFinanceUrl<'due' | 'later' | 'paid' | 'upload'>('due'); const view = u.tab; const set = u.set;
-  const [q, setQ] = useState(''); const [facs, setFacs] = useState<string[]>([]); const [pay, setPay] = useState<ProductionOrder | null>(null);
+  const [q, setQ] = useState(''); const [facs, setFacs] = useState<string[]>([]); const [pay, setPay] = useState<ProductionOrder | null>(null); const [note, setNote] = useState<{ o: ProductionOrder | null } | null>(null);
   const nameOf = (id: string | null) => db.vendors.find(v => v.id === id)?.name ?? '—';
   const all = db.orders.filter(o => o.poNo && o.status !== 'Cancelled').map(o => ({ o, l: poLedgerOf(o), d: payDueOf(o) }));
   const hit = (x: { o: ProductionOrder }) => passes(facs, x.o.vendorId ?? '') && (!q.trim() || `${x.o.poNo} ${x.o.styleName} ${nameOf(x.o.vendorId)}`.toLowerCase().includes(q.trim().toLowerCase()));
@@ -61,6 +61,7 @@ export function Payments() {
     {view !== 'upload' && <Card className="mb-3"><div className="px-3 py-2.5 flex items-end gap-3 flex-wrap">
       <MultiFilter label="Factory" value={facs} onChange={setFacs} width={220} options={[{ id: 'all', label: 'Every factory' }, ...[...new Set(all.map(x => x.o.vendorId ?? ''))].filter(Boolean).map(id => ({ id, label: nameOf(id) }))]} />
       <Input value={q} onChange={e => setQ(e.target.value)} placeholder="PO, style or factory" style={{ width: 210 }} />
+      <Button onClick={() => setNote({ o: null })}>+ Credit or debit note</Button>
       {view === 'due' && <span className="ml-auto text-[12px]" style={faint}>Paid many at once? <button type="button" className="vlink" onClick={() => u.setTab('upload')}>Upload the sheet</button></span>}
     </div></Card>}
 
@@ -72,7 +73,7 @@ export function Payments() {
         <td className="text-[12.5px]" style={{ whiteSpace: 'nowrap', color: d.lateDays > 7 ? 'var(--risk)' : undefined }}>{fmtDate(d.dueOn)}<div className="text-[11px]">{d.lateDays > 0 ? `${d.lateDays}d ago` : 'today'}</div></td>
         <td className="num font-semibold">{r0(d.dueNow)}</td>
         <td className="num" style={faint}>{r0(l.remaining - d.dueNow)}</td>
-        <td style={{ whiteSpace: 'nowrap' }} onClick={e => e.stopPropagation()}><button type="button" className="cta" onClick={() => setPay(o)}>Record payment →</button></td>
+        <td style={{ whiteSpace: 'nowrap' }} onClick={e => e.stopPropagation()}><button type="button" className="cta" onClick={() => setPay(o)}>Record payment →</button><div className="pt-1 text-right"><button type="button" className="vlink text-[11.5px]" onClick={() => setNote({ o })}>+ note</button></div></td>
       </tr>)}</tbody></table></Card>)}
 
     {view === 'later' && (laterRows.length === 0 ? <Card><Empty title="Nothing waiting." body="" /></Card> : <Card><table className="t">
@@ -82,7 +83,7 @@ export function Payments() {
         <td style={{ whiteSpace: 'normal' }}>{d.parts.map(x => <div key={x.key} className="text-[12.5px]"><b>{x.label}</b> <span style={faint}>{x.when}</span></div>)}</td>
         <td className="text-[12.5px]">{d.parts[0]?.dueOn ? fmtDate(d.parts[0].dueOn) : <span style={faint}>{d.parts[0]?.key === 'balance' ? 'once the goods are in' : 'not known yet'}</span>}</td>
         <td className="num font-semibold">{r0(l.remaining)}</td><td className="num">{r0(l.paid)}</td>
-        <td style={{ whiteSpace: 'nowrap' }} onClick={e => e.stopPropagation()}><button type="button" className="vlink text-[12px]" onClick={() => setPay(o)}>pay early</button></td>
+        <td style={{ whiteSpace: 'nowrap' }} onClick={e => e.stopPropagation()}><button type="button" className="vlink text-[12px]" onClick={() => setPay(o)}>pay early</button> · <button type="button" className="vlink text-[12px]" onClick={() => setNote({ o })}>+ note</button></td>
       </tr>)}</tbody></table></Card>)}
 
     {view === 'paid' && (paidRows.length === 0 ? <Card><Empty title="No PO is paid in full yet." body="" /></Card> : <Card><table className="t">
@@ -116,7 +117,8 @@ export function Payments() {
       </>}
     </div></Card>}
 
-    <FinanceDrawer o={active} onClose={() => u.setOpen(null)} />
+    <FinanceDrawer o={active} step={u.params.get('step') ?? undefined} onClose={() => { u.set('step', null); u.setOpen(null); }} />
+    {note && <NoteDialog o0={note.o} onClose={() => setNote(null)} onOpen={(id, step) => { setNote(null); const n = new URLSearchParams(u.params); n.set('open', id); n.set('step', step); window.location.hash = `#/payments?${n.toString()}`; }} />}
     {pay && <PayDialog o={pay} onClose={() => setPay(null)} />}
   </Page>;
 }

@@ -6,6 +6,8 @@
 
 import type { ReturnCase, ResolutionStep, Concept, BomLine, Costing, CustomerOrder, Db, Fabric, FabricQuote, Launch, LaunchPiece, MaterialLine, OrderTag, TrimItem, GarmentCategory, Milestone, ProductionOrder, RoleId, RtwAction, RtwOption, ThreadKind, Vendor, SourcingMode , TrackerConfig, PlanningReview, PlanningKind, PrepStep } from './types';
 import { mainSizesOf, HEALTH_MIN_SIZE_PCT, HEALTH_MIN_COVER_WEEKS, LOW_STOCK_WEEKS, FIT_SAMPLE_FITS, FIT_SAMPLE_SIZES, MILESTONES, MILESTONE_OWNER, OFFSETS, OTIF_TOLERANCE, PRE_PRODUCTION, RISK, MID_SIZES, VELOCITY, WOF_CLEAR, WOF_EXIT, WOF_URGENT, STORE_LOW_METRES, GROWTH_UPLIFT, METRES_PER_SHIRT, RTW_REORDER_TRIGGER_DAYS, RTW_MOQ, STORES, SHEET_FREE_EDIT, SHEET_STORE_EDIT, SHEET_AMEND, REALLOCATING_FIELDS, BOOK_EDITION, BOOK_CONFIRM_DAYS, SWATCH_KINDS, MARKETING_LEAD_DAYS, DISPLAY_PLAN, isBottoms, PP_FREEZE_HOURS, PIECES_PER_TAILOR_DAY, AGING_DAYS, CORPORATE_FACTORY, URGENT_FACTORY, COSTING_DEFAULTS, DISCOUNT_BAU, DISCOUNT_ADDITIONAL, gstFor, PACKAGING_BOM, TRIM_CARD, CONSUMPTION_DEFAULT, HEMMED, PEOPLE, ROLE_LABEL } from './reference';
+/* 2 Dec 2026: one rule for how much of a BOM line an order needs: quantity per piece, plus the line's wastage %, times the pieces */
+export const bomQtyOf = (l: Pick<BomLine, 'qtyPerPc' | 'wastagePct'>, pcs: number): number | null => l.qtyPerPc == null ? null : Math.round(l.qtyPerPc * (1 + (l.wastagePct ?? 0) / 100) * pcs * 100) / 100;
 import { MTM_ONLY, RTW_ONLY, isRtwHref, isMtmHref, OPTIONS_OFF } from './edition';
 
 export const TODAY = new Date('2026-09-12T09:00:00+05:30');
@@ -645,7 +647,7 @@ export function materialsOf(o: ProductionOrder) {
   return { lines, received, checked, failed, issued, allIssued, total: lines.length };
 }
 export function defaultMaterials(o: Pick<ProductionOrder, 'bom' | 'orderQty'>): MaterialLine[] {
-  return o.bom.map((l, i) => ({ bomIndex: i, requiredQty: Math.ceil((l.qtyPerPc ?? 1) * o.orderQty), receivedOn: null, checked: 'pending' as const, issuedOn: null }));
+  return o.bom.map((l, i) => ({ bomIndex: i, requiredQty: Math.ceil(bomQtyOf({ ...l, qtyPerPc: l.qtyPerPc ?? 1 }, o.orderQty)!), receivedOn: null, checked: 'pending' as const, issuedOn: null }));
 }
 export function qcStatusOf(o: ProductionOrder) {
   const audits = o.qcAudits ?? [];
@@ -1070,7 +1072,7 @@ export function sendReadinessOf(db: Db, o: ProductionOrder) {
 /* after the fabric PO: every trim and packaging line on the shelf or on a dated order */
 export function materialsCoverOf(db: Db, o: ProductionOrder) {
   const lines = o.bom.map((l, i) => ({ l, i })).filter(x => x.l.kind !== 'fabric').map(({ l, i }) => {
-    const t = trimFor(db, l.item); const needed = Math.ceil((l.qtyPerPc ?? 1) * o.orderQty);
+    const t = trimFor(db, l.item); const needed = Math.ceil(bomQtyOf({ ...l, qtyPerPc: l.qtyPerPc ?? 1 }, o.orderQty)!);
     const onHand = t?.stock ?? 0; const incoming = t?.incoming ?? 0;
     return { bomIndex: i, item: l.item, unit: l.unit, needed, onHand, incoming, trim: t, short: Math.max(0, needed - onHand - incoming), shortOfShelf: Math.max(0, needed - onHand) };
   });

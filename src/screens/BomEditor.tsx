@@ -6,7 +6,7 @@ import { BomUpload } from './BomUpload';
 import { useState } from 'react';
 import { useApp } from '../store';
 import type { BomLine, TrimItem } from '../domain/types';
-import { trimCoverageOf } from '../domain/engines';
+import { trimCoverageOf, bomQtyOf } from '../domain/engines';
 import { Button, Input, Pill } from '../ui';
 
 const KIND_LABEL = { fabric: 'Fabric', trim: 'Trims', packaging: 'Packaging' } as const;
@@ -22,7 +22,7 @@ export function lineStatus(trims: TrimItem[], db: Parameters<typeof trimCoverage
   const t = masterFor(trims, l.item);
   if (!t) return { tone: 'warn' as const, text: 'not on the trims master — add it there, or pick a master item' };
   const c = trimCoverageOf(db, t);
-  const need = l.qtyPerPc ? Math.ceil(l.qtyPerPc * orderQty) : null;
+  const need = l.qtyPerPc ? Math.ceil(bomQtyOf(l, orderQty)!) : null;   // with the line's wastage
   if (need == null) return { tone: 'neutral' as const, text: `${c.available.toLocaleString('en-IN')} ${t.unit} free at the unit` };
   if (c.available >= need) return { tone: 'good' as const, text: `covers the order · ${c.available.toLocaleString('en-IN')} ${t.unit} free, ${need.toLocaleString('en-IN')} needed` };
   const short = need - c.available;

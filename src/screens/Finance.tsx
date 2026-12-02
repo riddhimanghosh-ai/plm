@@ -54,6 +54,53 @@ export function PayDialog({ o, onClose }: { o: ProductionOrder; onClose: () => v
     </div></div></div>, document.body);
 }
 
+/* 2 Dec 2026: finance adds a credit or debit note to any PO from the payments list: search the PO, see where it stands,
+   open its requirement or its invoices, notes and payments, and log the note. It changes what is left to pay. */
+export function NoteDialog({ o0, onClose, onOpen }: { o0?: ProductionOrder | null; onClose: () => void; onOpen: (id: string, step: string) => void }) {
+  const { db, addPoInvoice } = useApp();
+  const [q, setQ] = useState(''); const [o, setO] = useState<ProductionOrder | null>(o0 ?? null);
+  const [doc, setDoc] = useState<'credit-note' | 'debit-note'>('credit-note'); const [lower, setLower] = useState(true);
+  const [no, setNo] = useState(''); const [amt, setAmt] = useState(''); const [why, setWhy] = useState(''); const [file, setFile] = useState('');
+  const faint = { color: 'var(--ink-faint)' } as const; const r0 = (n: number) => fmtMoney(Math.round(n));
+  const nameOf = (id: string | null) => db.vendors.find(v => v.id === id)?.name ?? '—';
+  const k = q.trim().toLowerCase().replace(/^po\s*#?/, '');
+  const hits = k ? db.orders.filter(x => x.poNo && x.status !== 'Cancelled' && `${x.poNo} ${x.styleName} ${nameOf(x.vendorId)}`.toLowerCase().includes(k)).slice(0, 8) : [];
+  const live = o ? db.orders.find(x => x.id === o.id) ?? o : null; const l = live ? poLedgerOf(live) : null;
+  const n = Number(amt); const after = l ? Math.round(l.remaining) + (n > 0 ? (lower ? -n : n) : 0) : 0;
+  const ready = !!live && !!no.trim() && n > 0 && !!why.trim();
+  const save = () => { if (!live) return; addPoInvoice(live.id, { doc, direction: lower ? 'bsc-to-factory' : 'factory-to-bsc', kind: 'other', no: no.trim(), amount: n, what: why.trim(), file: file.trim() || null, note: 'added by finance' }); onClose(); };
+  return createPortal(<div className="qf-back" onClick={onClose}><div className="qf" style={{ width: 'min(560px, 100%)' }} onClick={e => e.stopPropagation()} role="dialog" aria-label="Add a credit or debit note">
+    <div className="qf-bar"><span className="text-[13px] font-semibold">Add a credit or debit note</span><button type="button" className="vlink" onClick={onClose}>✕ close</button></div>
+    <div className="qf-body">
+      {!live ? <>
+        <span className="label">Find the PO</span>
+        <Input autoFocus value={q} onChange={e => setQ(e.target.value)} placeholder="PO number, style or factory, e.g. 15501" style={{ width: '100%' }} />
+        <div className="note-hits">{hits.map(x => <button key={x.id} type="button" className="note-hit" onClick={() => setO(x)}>
+          <span className="mono">{x.poNo}</span><span>{x.styleName}</span><span style={faint}>{nameOf(x.vendorId)}</span></button>)}
+          {k && !hits.length && <div className="text-[12.5px] py-2" style={faint}>No PO matches "{q}".</div>}
+          {!k && <div className="text-[12px] py-2" style={faint}>Type a PO number, a style or a factory.</div>}</div>
+      </> : <>
+        <div className="flex items-center gap-2 flex-wrap"><span className="mono font-semibold">{live.poNo}</span><span className="text-[12.5px]">{live.styleName}</span><span className="text-[12.5px]" style={faint}>· {nameOf(live.vendorId)}</span>
+          {!o0 && <button type="button" className="vlink text-[12px] ml-auto" onClick={() => setO(null)}>change PO</button>}</div>
+        <div className="flex gap-3 flex-wrap pt-1 text-[12.5px]"><button type="button" className="vlink" onClick={() => onOpen(live.id, 'pack')}>Requirement ↗</button><button type="button" className="vlink" onClick={() => onOpen(live.id, 'invoices')}>Invoices · notes · payments ↗</button></div>
+        {l && <div className="pt-2"><div className="kv"><span className="k">Payable on the PO</span><span className="v">{r0(l.payable)}</span></div>
+          <div className="kv"><span className="k">Paid so far</span><span className="v">{r0(l.paid)}</span></div>
+          <div className="kv"><span className="k">Left to pay</span><span className="v">{r0(l.remaining)}</span></div></div>}
+        <div className="flex gap-2 pt-3 flex-wrap">{(['credit-note', 'debit-note'] as const).map(d => <button key={d} type="button" className={`dest-opt${doc === d ? ' on' : ''}`} onClick={() => { setDoc(d); setLower(true); }}><span className="dest-dot" />{d === 'credit-note' ? 'Credit note · from the factory' : 'Debit note · BSC raises on the factory'}</button>)}</div>
+        <div className="grid gap-3 pt-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))' }}>
+          <label className="text-[12px]"><span className="label">{doc === 'credit-note' ? 'Credit note no.' : 'Debit note no.'}</span><Input value={no} onChange={e => setNo(e.target.value)} placeholder={doc === 'credit-note' ? 'CN/0412' : 'BSC/DN/0031'} style={{ width: '100%' }} /></label>
+          <label className="text-[12px]"><span className="label">Amount ₹</span><Input type="number" min={0} value={amt} onChange={e => setAmt(e.target.value)} style={{ width: '100%' }} /></label>
+        </div>
+        <label className="text-[12px] block pt-3"><span className="label">Reason</span><Input value={why} onChange={e => setWhy(e.target.value)} placeholder={doc === 'credit-note' ? 'e.g. 12 pcs short in the count, rate difference' : 'e.g. QC rework charged, late delivery penalty'} style={{ width: '100%' }} /></label>
+        <div className="grid gap-3 pt-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))' }}>
+          <div className="text-[12px]" style={{ gridColumn: '1 / -1' }}><span className="label">The note as a file · optional · it lowers what BSC pays on the PO</span><span className="flex gap-1.5 items-center"><label className="file-btn"><input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={e => { const f = e.target.files?.[0]; if (f) setFile(f.name); }} />Attach</label>{file && <span className="att-chip"><span aria-hidden>📎</span>{file}</span>}</span></div>
+        </div>
+        <div className="flex items-center gap-3 pt-4 flex-wrap"><Button variant="primary" disabled={!ready} onClick={save}>Add the {doc === 'credit-note' ? 'credit' : 'debit'} note{n > 0 ? ` · ${r0(n)}` : ''}</Button>
+          <span className="text-[12px]" style={{ color: !ready ? 'var(--warn)' : after < 0 ? 'var(--risk)' : 'var(--ink-faint)' }}>{!ready ? `to fill: ${[!no.trim() && 'note no.', !(n > 0) && 'amount', !why.trim() && 'reason'].filter(Boolean).join(', ')}` : `left to pay after this: ${r0(after)}`}</span></div>
+      </>}
+    </div></div></div>, document.body);
+}
+
 /* ---------- Invoices ---------- */
 type FacRow = { o: ProductionOrder; no: string; amount: number; on: string; file: string | null; packed: number | null; main: boolean };
 export function FinanceInvoices() {

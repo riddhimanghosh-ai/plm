@@ -1499,6 +1499,8 @@ const clothFor = (o: ProductionOrder, i: number): 'bsc' | 'bsc-vendor' | 'factor
 let qcFails = 0; let extraAsked = false;
 const FACTORY_IDS = VENDORS.filter(v => v.kind === 'CMT factory').map(v => v.id);
 const factoriesFor = (o: ProductionOrder, n: number) => { const fit = FACTORY_IDS.filter(id => (SPECIALISING[id] ?? []).includes(o.category)); const pool = fit.length >= n ? fit : [...fit, ...FACTORY_IDS.filter(id => !fit.includes(id))]; const out = o.vendorId && pool.includes(o.vendorId) ? [o.vendorId] : []; for (const id of pool) { if (out.length >= n) break; if (!out.includes(id)) out.push(id); } return out; };
+/* 2 Dec 2026: every cloth line carries its wastage (3% unless set), the same figure the factory has always been asked for */
+orders.forEach(o => o.bom.forEach(l => { if (l.kind === 'fabric' && l.wastagePct == null) l.wastagePct = 3; }));
 orders.forEach((o, i) => {
   ordSeq = i + 1;
   o.source = i % 5 === 2 ? 'planning' : 'design';   // 15 Nov 2026: no Enigma auto-PO on the RTW side; it is MTM fabric only
@@ -1661,7 +1663,7 @@ orders.filter(o => !o.poNo && o.poApproval && !o.poApproval.decisions.length && 
     if (l.rate == null) l.rate = l.kind === 'fabric' ? 240 : l.item === 'Button' ? 2 : l.kind === 'packaging' ? 12 : null; }); });
 { let waiting = 0; orders.forEach(o => { if (!o.poApproval && !o.poNo) return; if (o.status === 'Cancelled') return;
   const pcs = o.poDoc ? o.poDoc.lines.reduce((a, l) => a + l.sizes.reduce((x, y) => x + y.qty, 0), 0) || o.orderQty : o.orderQty;
-  const lines = o.bom.map((l, idx) => ({ l, idx })).filter(({ l }) => supplyLinesOf(o).some(x => x.item === l.item) && l.qtyPerPc != null).map(({ l, idx }) => { const q = Math.round(l.qtyPerPc! * pcs * 100) / 100; const rate = l.rate ?? (l.kind === 'fabric' ? (o.pack?.fabric.rate ?? o.pack?.fabric.cpm ?? 0) : 0);
+  const lines = o.bom.map((l, idx) => ({ l, idx })).filter(({ l }) => supplyLinesOf(o).some(x => x.item === l.item) && l.qtyPerPc != null).map(({ l, idx }) => { const q = Math.round(l.qtyPerPc! * (1 + (l.wastagePct ?? 0) / 100) * pcs * 100) / 100; const rate = l.rate ?? (l.kind === 'fabric' ? (o.pack?.fabric.rate ?? o.pack?.fabric.cpm ?? 0) : 0);
     return { idx, item: l.item, unit: l.unit, rate, bomQty: q, sendQty: q, rest: null, remark: null }; });
   if (!lines.length) return;
   const on = o.poApproval?.askedOn ?? (o.poDate ? iso(addDays(o.poDate, -2)) : iso(TODAY));
