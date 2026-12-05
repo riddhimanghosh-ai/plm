@@ -72,7 +72,12 @@ export function BomEditor({ lines, onChange, orderQty, editable = true, sourcing
           <td className="num">{editable ? <input className="bom-cell num sm" type="number" step="0.5" min={0} value={l.wastagePct ?? ''} placeholder="—" onChange={e => upd(i, { wastagePct: num(e.target.value) })} /> : (l.wastagePct != null ? `${l.wastagePct}%` : '—')}</td>
           <td className="num">{need != null ? `${need.toLocaleString('en-IN')} ${l.unit}` : '—'}</td>
           <td title={st.text}><span className={`bom-stock ${st.tone}`}>{STOCK_SHORT[st.tone] || (l.kind === 'fabric' ? 'cloth' : 'free')}</span>{st.tone === 'warn' && <a className="vlink text-[11px] ml-1" href="#/fabrics?tab=trims">master →</a>}</td>
-          {sourcingCols && <><td>{l.suppliedBy ? SUP[l.suppliedBy] : faded(null)}</td><td>{faded(l.vendor)}</td><td className="num">{faded(l.rate)}</td></>}
+          {/* 5 Dec 2026: category can fill sourcing's part too, in case sourcing does not; blank stays for sourcing */}
+          {sourcingCols && (editable ? <>
+            <td><select className="bom-cell" value={l.suppliedBy ?? ''} onChange={e => upd(i, { suppliedBy: (e.target.value || undefined) as BomLine['suppliedBy'] })}><option value="">sourcing adds</option><option value="bsc">BSC</option><option value="nominated">BSC vendor</option><option value="factory">Factory</option></select></td>
+            <td><input className="bom-cell" value={l.vendor ?? ''} placeholder="sourcing adds" onChange={e => upd(i, { vendor: e.target.value || null })} /></td>
+            <td className="num"><input className="bom-cell num sm" type="number" min={0} step="0.01" value={l.rate ?? ''} placeholder="—" onChange={e => upd(i, { rate: num(e.target.value) })} /></td></>
+          : <><td>{l.suppliedBy ? SUP[l.suppliedBy] : faded(null)}</td><td>{faded(l.vendor)}</td><td className="num">{faded(l.rate)}</td></>)}
           {editable && <td className="c">{l.kind !== 'fabric' && <button type="button" className="bom-x" onClick={() => remove(i)} aria-label={`remove ${l.item}`} title="remove the line">×</button>}</td>}
         </tr>; })}
         {order.length === 0 && <tr><td colSpan={cols} className="c" style={{ padding: 12 }}>No lines yet. Add from the trims master below.</td></tr>}

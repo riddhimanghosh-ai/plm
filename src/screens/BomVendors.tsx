@@ -1,3 +1,4 @@
+import type React from 'react';
 /* Vendors on the BOM (17 Nov 2026): category adds the BOM on the requirement; sourcing fills, against each line, who
    supplies it (BSC sources and sends, a vendor BSC nominates, or the factory), the vendor and the rate. Sourcing can
    put several options on a line; category picks one. The picked option is the line's supplied-by, vendor and rate. */
@@ -15,7 +16,7 @@ const KIND = { fabric: 'Fabric', trim: 'Trims', packaging: 'Packaging' } as cons
 const faint = { color: 'var(--ink-faint)' } as const;
 const SAMPLE_VENDORS = { fabric: ['Soktas', 'Arvind Mills'], trim: ['Trimco Accessories', 'Movium'], packaging: ['Packwell', 'Trimco Accessories'] } as const;
 
-export function BomVendors({ o, canDesign, canSourcing }: { o: ProductionOrder; canDesign: boolean; canSourcing: boolean }) {
+export function BomVendors({ o, canDesign, canSourcing, title }: { o: ProductionOrder; canDesign: boolean; canSourcing: boolean; title?: React.ReactNode }) {
   const { db, addBomOptions, removeBomOption, pickBomOptions, setBomHsn } = useApp(); const store = useAppStore;
   const [addFor, setAddFor] = useState<number | null>(null); const [more, setMore] = useState(false);
   /* each group folds; fabric starts open, a group with a line still open starts open, a finished group starts closed */
@@ -52,7 +53,7 @@ export function BomVendors({ o, canDesign, canSourcing }: { o: ProductionOrder; 
   if (!o.bom.length) return <div className="text-[12.5px] py-2" style={{ color: 'var(--warn)' }}>Category adds the BOM first (part 5). Sourcing then fills the vendor against each line.</div>;
   return <div>
     <div className="flex items-center gap-2 flex-wrap pb-2">
-      <span className="cap" style={{ margin: 0 }}>Vendors on each BOM line</span>
+      {title ?? <span className="cap" style={{ margin: 0 }}>Vendors on each BOM line</span>}
       {noOpts > 0 && <span title="Until every line has its vendor, the requirement cannot go to Production RTW and no invoice is generated."><Pill tone="warn">{noOpts} line{noOpts === 1 ? '' : 's'} waiting on sourcing · blocks the send</Pill></span>}
       {unpicked.length > 0 && <Pill tone="warn">{unpicked.length} line{unpicked.length === 1 ? '' : 's'} for category to pick</Pill>}
       <span className="ml-auto flex gap-2 items-center"><button type="button" className="bom-cols" onClick={() => setMore(v => !v)} aria-pressed={more}>{more ? '− fewer columns' : '+ per pc, GST, state, code'}</button>{(canSourcing || canDesign) && openLines.length > 0 && <Button size="sm" variant="ghost" onClick={sampleFill}>Sample fill{canDesign ? ' · vendors and picks' : ' · vendor options'}</Button>}{canDesign && unpicked.length > 0 && <Button size="sm" onClick={cheapest}>Pick the lowest rate on every line</Button>}</span>
@@ -120,7 +121,7 @@ export function CopyBomPicker({ category, excludeId, onPick, note }: { category:
 /* 19 Nov 2026 (Parag): the BOM does two jobs. First a per-piece material estimate when the factories are asked; then, once a
    factory has quoted its consumption and wastage, the real quantities, frozen for the costing and used as the reference for what
    is sent to the factory. Quantities are optional on the requirement; a change after the freeze is a logged revision. */
-export function BomQuantities({ o, canDesign }: { o: ProductionOrder; canDesign: boolean }) {
+export function BomQuantities({ o, canDesign, title }: { o: ProductionOrder; canDesign: boolean; title?: React.ReactNode }) {
   const { db, bomFromReply, bomStandards, freezeBom, reviseBom } = useApp();
   const [why, setWhy] = useState(''); const [rev, setRev] = useState(false);
   if (!o.bom.length) return null;
@@ -136,7 +137,7 @@ export function BomQuantities({ o, canDesign }: { o: ProductionOrder; canDesign:
   const s1 = !!fab?.qtyPerPc && (fab.qtyBasis === 'factory' || !replies.length); const s2 = trimBlank === 0; const s3 = !!fz;
   const Num = ({ n, done }: { n: number; done: boolean }) => <span className={`bq-num${done ? ' done' : ''}`}>{done ? '✓' : n}</span>;
   return <div className="bomq bq2">
-    <div className="bomq-h"><b>Quantities</b><Pill tone={state.tone}>{state.t}</Pill>
+    <div className="bomq-h">{title ?? <b>Quantities</b>}<Pill tone={state.tone}>{state.t}</Pill>
       <span className="bomq-acts">{canDesign && fz && !rev && <Button size="sm" onClick={() => setRev(true)}>Revise</Button>}</span></div>
     {fab && <div className="bq-sum">
       <span><i>Cloth a piece</i><b>{fab.qtyPerPc != null ? `${fab.qtyPerPc} ${fab.unit}` : '—'}</b></span><em>+</em>

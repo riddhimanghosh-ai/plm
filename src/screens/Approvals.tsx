@@ -7,14 +7,14 @@ import { useApp } from '../store';
 import type { ApproverRole, ProductionOrder } from '../domain/types';
 import { fmtDate, fmtMoney, daysAgo } from '../domain/engines';
 import { approvalOf, poEditOf, poTotalsOf, APPROVER_LABEL } from '../domain/rtwPack';
-import { Page, Card, Pill, Drawer, Empty, Seg, Stats, Input, MultiFilter, passes } from '../ui';
+import { prefOf, Page, Card, Pill, Drawer, Empty, Seg, Stats, Input, MultiFilter, passes } from '../ui';
 import { RtwRequirement } from './RtwRequirement';
 
 export function Approvals({ as }: { as: ApproverRole }) {
   const { db } = useApp();
   const [params, setParams] = useSearchParams();
   const set = (k: string, v: string | null) => { const n = new URLSearchParams(params); v ? n.set(k, v) : n.delete(k); setParams(n, { replace: true }); };
-  const view = (params.get('view') ?? 'mine') as 'mine' | 'all';
+  const view = (params.get('view') ?? prefOf('approvals.view') ?? 'mine') as 'mine' | 'all';
   const [q, setQ] = useState(''); const [cats, setCats] = useState<string[]>([]);
   const nameOf = (id: string) => db.vendors.find(v => v.id === id)?.name ?? id;
   /* two kinds of ask reach an approver: a PO (new or revised) to approve, and edit access on a raised PO */
@@ -41,7 +41,7 @@ export function Approvals({ as }: { as: ApproverRole }) {
       { label: 'Decided by you', value: all.filter(x => !x.mine && /^you /.test(x.status)).length },
     ]} />
     <Card className="mb-3"><div className="px-3 py-2.5 flex items-end gap-3 flex-wrap">
-      <Seg value={view} onChange={v => set('view', v === 'mine' ? null : v)} options={[{ id: 'mine', label: 'Pending for approval', count: mine.length }, { id: 'all', label: 'Every request', count: all.length }]} />
+      <Seg remember="approvals.view" value={view} onChange={v => set('view', v)} options={[{ id: 'mine', label: 'Pending for approval', count: mine.length }, { id: 'all', label: 'Every request', count: all.length }]} />
       <MultiFilter label="Category" value={cats} onChange={setCats} width={220} options={[{ id: 'all', label: 'Every category' }, ...[...new Set(all.map(x => x.o.category))].map(c => ({ id: c, label: c }))]} />
       <Input value={q} onChange={e => setQ(e.target.value)} placeholder="style or factory" style={{ width: 200 }} />
     </div></Card>

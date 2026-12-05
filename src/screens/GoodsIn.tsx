@@ -6,14 +6,14 @@ import { useSearchParams } from 'react-router-dom';
 import { useApp } from '../store';
 import { fmtDate, fmtMoney, receiptOf, daysAgo } from '../domain/engines';
 import { sentPcsOf, poLedgerOf, countedBy3plOf } from '../domain/rtwPack';
-import { Page, Card, Pill, Drawer, Empty, Seg, Stats, Input, MultiFilter, passes } from '../ui';
+import { prefOf, Page, Card, Pill, Drawer, Empty, Seg, Stats, Input, MultiFilter, passes } from '../ui';
 import { RtwRequirement } from './RtwRequirement';
 
 export function GoodsIn() {
   const { db } = useApp();
   const [params, setParams] = useSearchParams();
   const set = (k: string, v: string | null) => { const n = new URLSearchParams(params); v ? n.set(k, v) : n.delete(k); setParams(n, { replace: true }); };
-  const view = (params.get('view') ?? 'todo') as 'todo' | 'done';
+  const view = (params.get('view') ?? prefOf('goodsIn.view') ?? 'todo') as 'todo' | 'done';
   const [q, setQ] = useState(''); const [facs, setFacs] = useState<string[]>([]);
   const nameOf = (id: string | null) => db.vendors.find(v => v.id === id)?.name ?? '—';
   const all = db.orders.filter(o => o.poNo && o.invoice?.mailedOn && !(countedBy3plOf(o) && !receiptOf(o).lots.length)).map(o => { const rc = receiptOf(o); const sent = sentPcsOf(o); const l = poLedgerOf(o);
@@ -35,7 +35,7 @@ export function GoodsIn() {
       { label: 'Received short', value: done.filter(x => x.state === 'short').length, tone: done.some(x => x.state === 'short') ? 'risk' : 'good' },
     ]} />
     <Card className="mb-3"><div className="px-3 py-2.5 flex items-end gap-3 flex-wrap">
-      <Seg value={view} onChange={v => set('view', v === 'todo' ? null : v)} options={[{ id: 'todo', label: 'Dispatched · to count in', count: todo.length }, { id: 'done', label: 'Counted in', count: done.length }]} />
+      <Seg remember="goodsIn.view" value={view} onChange={v => set('view', v)} options={[{ id: 'todo', label: 'Dispatched · to count in', count: todo.length }, { id: 'done', label: 'Counted in', count: done.length }]} />
       <MultiFilter label="Factory" value={facs} onChange={setFacs} width={220} options={[{ id: 'all', label: 'Every factory' }, ...[...new Set(all.map(x => x.o.vendorId ?? ''))].filter(Boolean).map(id => ({ id, label: nameOf(id) }))]} />
       <Input value={q} onChange={e => setQ(e.target.value)} placeholder="PO, style or invoice" style={{ width: 210 }} />
     </div></Card>

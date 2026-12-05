@@ -1427,3 +1427,23 @@ table.fab-t tfoot td { border-top: 1.5px solid var(--line); background: var(--su
 .note-hit { display: grid; grid-template-columns: 110px 1fr auto; gap: 10px; text-align: left; padding: 8px 10px; border-radius: 8px; font-size: 13px; align-items: baseline; }
 .note-hit:hover { background: var(--surface-2); }
 @media (max-width: 640px) { .note-hit { grid-template-columns: 1fr; gap: 2px; } }
+
+/* 2 Dec 2026: make a view the default for you */
+.seg-pin { font-size: 11.5px; color: var(--ink-faint); padding: 3px 8px; border-radius: 6px; white-space: nowrap; }
+.seg-pin:hover { background: var(--surface-2); color: var(--ink-soft); }
+.seg-pin.on { color: var(--warn); font-weight: 600; }
+
+/* 5 Dec 2026: the BOM step as three numbered parts with one header style */
+.bom-part { margin-top: 14px; }
+.bom-part:first-child { margin-top: 4px; }
+.bom-card { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); padding: 14px 16px; box-shadow: 0 1px 2px rgb(0 0 0 / .03); }
+.bom-card > .bomq { margin-top: 0; padding: 0; border: 0; }
+.bom-card .bomq-h { min-height: 34px; }
+.bom-pt { display: inline-flex; align-items: center; gap: 10px; }
+.bom-pt-n { width: 24px; height: 24px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; background: var(--accent); color: #fff; flex: none; }
+.bom-pt-t { display: inline-flex; flex-direction: column; line-height: 1.2; }
+.bom-pt-t b { font-size: 14.5px; font-weight: 650; color: var(--ink); }
+.bom-pt-t i { font-style: normal; font-size: 11.5px; color: var(--ink-faint); font-weight: 400; }
+.bom-part .pill.role-design, .bom-part .pill.role-sourcing { font-size: 10.5px; }
+.bomv-addbtn { padding: 3px 10px; font-weight: 500; border-radius: 6px; background: var(--surface); border: 1px dashed var(--line); color: var(--accent); }
+.bomv-addbtn:hover { background: color-mix(in srgb, var(--accent) 7%, var(--surface)); border-style: solid; }

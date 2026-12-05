@@ -55,6 +55,8 @@ export function MailCard({ mail, sentOn, label, onSend, sendLabel, files }: { ma
 }
 
 /* ── 1. the five-part requirement, and the gate ── */
+const BomPartTitle = ({ n, t, sub, who }: { n: number; t: string; sub: string; who: string }) =>
+  <span className="bom-pt"><span className="bom-pt-n">{n}</span><span className="bom-pt-t"><b>{t}</b><i>{sub}</i></span><span className={`pill ${who.startsWith('Sourcing') ? 'role-sourcing' : 'role-design'}`}>{who}</span></span>;
 type PartKey = 'techPack' | 'fabric' | 'trimCard' | 'sizes' | 'bom' | 'vendors';
 export function PackSection({ o, design, sourcing, only }: { o: ProductionOrder; design: boolean; sourcing: boolean; only?: PartKey }) {
   const { db, role, updatePack, sendPack, attachFiles, savePlanningSizes } = useApp();
@@ -86,7 +88,7 @@ export function PackSection({ o, design, sourcing, only }: { o: ProductionOrder;
     setTp(nextTp); setFab(nextFab); setTrim(trim || `${slug}-trim-card.pdf`);
     updatePack(o.id, { techPack: nextTp, techPackFile: techPackFileOf(p) ?? `${slug}-tech-pack.pdf`, fabric: nextFab, trimCard: trim || `${slug}-trim-card.pdf`, clothBy: p.clothBy ?? 'bsc-vendor' });
   };
-  const canDesign = design && !sent; const canSourcing = sourcing && !sent;
+  const canDesign = design && !sent; const canSourcing = (sourcing || design) && !sent;   // 5 Dec 2026: category can do sourcing's part when sourcing has not
   const want = `${p.fabric.description ?? ''} ${p.fabric.content ?? ''} ${o.styleName}`.toLowerCase();
   const mills = db.vendors.filter(v => v.kind.endsWith('mill')).map(v => ({ v, fit: (v.supplies ?? []).some(x => want.includes(x.toLowerCase())) })).sort((a, b) => Number(b.fit) - Number(a.fit) || a.v.name.localeCompare(b.v.name)).map(x => ({ ...x.v, name: x.fit ? `★ ${x.v.name} · supplies ${(x.v.supplies ?? []).filter(y => want.includes(y.toLowerCase())).join(', ')}` : x.v.name }));
   const num = (v: string) => v === '' ? null : Number(v);
@@ -135,13 +137,10 @@ export function PackSection({ o, design, sourcing, only }: { o: ProductionOrder;
       {canPlan && <div className="pt-2 flex gap-2 items-center flex-wrap"><Button size="sm" variant="primary" disabled={!total} onClick={() => savePlanningSizes(o.id, sizes)}>{o.sizesBy ? 'Save the sizes' : `Add the sizes · ${total} pcs`}</Button>{!total && <Button size="sm" variant="ghost" onClick={spread}>Fill with sample data</Button>}</div>}
     </div>; })()}
     {tab === 'bom' && <>
-      {!only && <BomSection o={o} editable={design && !o.bomFrozen} open summary />}
-      {!only && <BomQuantities o={o} canDesign={design} />}
-      {only ? <BomVendors o={o} canDesign={canDesign} canSourcing={canSourcing} />
-        : <details className="bom-vend-fold pt-3 mt-3" open={bomOpenOf(o).open.length > 0 || o.bom.some(l => !l.suppliedBy && (l.options ?? []).length > 0) || undefined}>
-          <summary>Vendors on each line · where sourcing adds vendors and category picks one</summary>
-          <BomVendors o={o} canDesign={canDesign} canSourcing={canSourcing} />
-        </details>}
+      {/* 5 Dec 2026 (user: "make it structured"): three numbered parts in the order the work happens, one header style each */}
+      {!only && <div className="bom-part"><BomSection o={o} editable={design && !o.bomFrozen} open summary title={<BomPartTitle n={1} t="The lines" sub="what goes into one garment" who="Category" />} /></div>}
+      {!only && <div className="bom-part bom-card"><BomQuantities o={o} canDesign={design} title={<BomPartTitle n={2} t="Quantities" sub="how much of each, for this order" who="Category" />} /></div>}
+      <div className={only ? undefined : 'bom-part bom-card'}><BomVendors o={o} canDesign={canDesign} canSourcing={canSourcing} title={only ? undefined : <BomPartTitle n={3} t="Vendors on each line" sub="sourcing adds them, category picks one" who="Sourcing · Category" />} /></div>
     </>}
 
     {canDesign && !only && <div className="ai-brief mt-3">

@@ -7,7 +7,7 @@ import { useApp } from '../store';
 import type { ProductionOrder, FabricBy, ApproverRole } from '../domain/types';
 import { fmtDate, fmtMoney, daysAgo } from '../domain/engines';
 import { poGroupOf, poDiffOf, poMailOf, approvalOf, poEditOf, poTotalsOf, replyFlagsOf, similarPricesOf, APPROVER_LABEL, approvalCommercialsOf, termsOf } from '../domain/rtwPack';
-import { Section, Pill, Button, Field, Input, Select, KV, Seg } from '../ui';
+import { prefOf, Section, Pill, Button, Field, Input, Select, KV, Seg } from '../ui';
 import { ActsBy } from './Who';
 import { PoForm, PoDocView } from './RtwChain';
 import { MailPreviewButton } from './MailPreview';
@@ -25,7 +25,7 @@ export function ApprovalSection({ o, prod, preset, onGo }: { o: ProductionOrder;
   const ap = approvalOf(o); const a = ap.a; const replies = o.costQuery?.replies ?? [];
   const nameOf = (id: string) => db.vendors.find(v => v.id === id)?.name ?? id;
   const [pick, setPick] = useState<{ vendorId: string; fabricBy: FabricBy } | null>(preset ?? null);
-  const [view, setView] = useState<'po' | 'replies' | 'before'>('po');
+  const [view, setView] = useState<'po' | 'replies' | 'before'>(() => { const v = prefOf<'po' | 'replies' | 'before'>('approval.view'); return v === 'replies' ? 'replies' : 'po'; });
   const [vendorId, setVendorId] = useState([...replies].sort((x, y) => x.cost - y.cost)[0]?.vendorId ?? '');
   const [comment, setComment] = useState(''); const [again, setAgain] = useState(false);
   const similar = similarPricesOf(db, o);
@@ -113,7 +113,7 @@ export function ApprovalSection({ o, prod, preset, onGo }: { o: ProductionOrder;
     </Section>
 
     {/* one panel at a time instead of three stacked: the PO, the replies on this style, what the category cost before */}
-    <div className="py-2"><Seg value={view} onChange={v => setView(v as typeof view)} options={[{ id: 'po', label: revision ? 'The revised PO' : 'The PO as drafted' }, { id: 'replies', label: 'Every reply on this style', count: replies.length }, { id: 'before', label: 'What factories priced before', count: similar.length }]} /></div>
+    <div className="py-2"><Seg remember="approval.view" value={view} onChange={v => setView(v as typeof view)} options={[{ id: 'po', label: revision ? 'The revised PO' : 'The PO as drafted' }, { id: 'replies', label: 'Every reply on this style', count: replies.length }, { id: 'before', label: 'What factories priced before', count: similar.length }]} /></div>
     {view === 'po' && ((a.doc ?? o.poDoc) ? <Section title={revision ? 'The revised PO' : a.doc ? 'The PO as drafted' : 'The PO as raised'} collapsible={false}><PoDocView o={o} doc={a.doc ?? o.poDoc} /></Section> : <div className="text-[12.5px] py-2" style={faint}>No PO document on this request.</div>)}
 
     {view === 'replies' && <Section title="Every reply on this style" collapsible={false}>

@@ -260,6 +260,7 @@ export function NewRequirement({ onDone, initialMode }: { onDone: (id: string) =
   const nominated = mode === 'bsc-buys';
   /* fabric information — category's part; sourcing adds the vendor, code, blocked quantity and readiness on the record */
   const [fab, setFab] = useState({ description: '', content: '100% cotton', swatchAnalyser: '', cpm: '', rate: '', widthIn: '58' });
+  const [src, setSrc] = useState({ vendorId: '', code: '', blocked: '', readiness: '' as '' | 'available' | 'date', readyOn: '', trimVendorId: '' });   // 5 Dec 2026: category can fill sourcing's part
   const [fabPhoto, setFabPhoto] = useState<File | null>(null);
   const [clothBy, setClothBy] = useState<'bsc' | 'bsc-vendor' | 'factory' | null>(null);   // who supplies the cloth: we send it, we give the vendor, or factory-held
   /* tech pack — one PDF (2 Dec 2026); the AI draft leaves notes on what the PDF should cover */
@@ -306,7 +307,7 @@ export function NewRequirement({ onDone, initialMode }: { onDone: (id: string) =
       bom: bom.map(l => l.kind === 'fabric' ? { ...l, item: (fab.description.trim() || style.trim()) } : l).filter(l => l.item.trim()),
     });
     const techPack: Partial<Record<TechPackKey, string>> = {}; TECH_PACK_ITEMS.forEach(it => { const v = (tp[it.key] ?? '').trim(); if (v) techPack[it.key] = v; });
-    updatePack(id, { techPack, techPackFile: tpFile?.name ?? null, fabric: { description: fab.description.trim() || null, content: fab.content.trim() || null, image: fabPhoto?.name ?? null, swatchAnalyser: fab.swatchAnalyser.trim() || null, cpm: fab.cpm === '' ? null : Number(fab.cpm), rate: fab.rate === '' ? null : Number(fab.rate), widthIn: fab.widthIn === '' ? null : Number(fab.widthIn) },
+    updatePack(id, { techPack, techPackFile: tpFile?.name ?? null, fabric: { description: fab.description.trim() || null, content: fab.content.trim() || null, image: fabPhoto?.name ?? null, swatchAnalyser: fab.swatchAnalyser.trim() || null, cpm: fab.cpm === '' ? null : Number(fab.cpm), rate: fab.rate === '' ? null : Number(fab.rate), widthIn: fab.widthIn === '' ? null : Number(fab.widthIn) , ...(src.vendorId ? { vendorId: src.vendorId } : {}), ...(src.code.trim() ? { vendorFabricCode: src.code.trim() } : {}), ...(src.blocked ? { blockedMetres: Number(src.blocked) } : {}), ...(src.readiness ? { readiness: src.readiness, readyOn: src.readiness === 'date' ? fromDateInput(src.readyOn) : null } : {}), ...(src.trimVendorId ? { trimVendorId: src.trimVendorId } : {}) },
       trimCard: trimFile?.name ?? (trimName.trim() || null), trimLines: trimLines.map(x => ({ colour: x.colour, item: x.item, supplierCode: x.supplierCode || null, image: x.image || null })), colours: colours.split(/[,;]/).map(x => x.trim()).filter(Boolean), brief: brief.trim() || null, clothBy });
     /* the files ride on the record under the label of the part they belong to */
     const jobs: Promise<void>[] = [];
@@ -368,8 +369,15 @@ export function NewRequirement({ onDone, initialMode }: { onDone: (id: string) =
         <Field label="Fabric rate (₹ / m, vendor's)"><Input type="number" value={fab.rate} onChange={e => setFab(x => ({ ...x, rate: e.target.value }))} /></Field>
         <Field label="Fabric width (in)"><Input type="number" value={fab.widthIn} onChange={e => setFab(x => ({ ...x, widthIn: e.target.value }))} /></Field>
       </div>
-      <div className="cap pt-2 flex items-center gap-2">Sourcing adds <span className="pill role-sourcing">Sreekanth</span></div>
-      <div className="text-[12px]" style={faint}>Cloth vendor · vendor fabric code · blocked quantity with the vendor · readiness (available now, or under manufacture with a supply date) · trim vendor · yarn vendor for knits</div>
+      <div className="cap pt-2 flex items-center gap-2">Sourcing adds <span className="pill role-sourcing">Sreekanth</span><span className="text-[11.5px]" style={{ ...faint, textTransform: 'none', letterSpacing: 0 }}>· optional here: fill it if sourcing has not</span></div>
+      <div className="grid gap-2.5 py-1" style={{ gridTemplateColumns:'repeat(auto-fit, minmax(180px, 1fr))' }}>
+        <Field label="Cloth vendor"><select className="input" value={src.vendorId} onChange={e => setSrc(x => ({ ...x, vendorId: e.target.value }))}><option value="">sourcing adds</option>{db.vendors.filter(v => v.kind.endsWith('mill')).map(v => <option key={v.id} value={v.id}>{v.name}</option>)}</select></Field>
+        <Field label="Vendor fabric code"><Input value={src.code} onChange={e => setSrc(x => ({ ...x, code: e.target.value }))} placeholder="SOK#24310" /></Field>
+        <Field label="Blocked with the vendor (m)"><Input type="number" min={0} value={src.blocked} onChange={e => setSrc(x => ({ ...x, blocked: e.target.value }))} /></Field>
+        <Field label="Readiness"><select className="input" value={src.readiness} onChange={e => setSrc(x => ({ ...x, readiness: e.target.value as typeof x.readiness }))}><option value="">sourcing adds</option><option value="available">available now</option><option value="date">under manufacture · date</option></select></Field>
+        {src.readiness === 'date' && <Field label="Ready on"><Input type="date" value={src.readyOn} onChange={e => setSrc(x => ({ ...x, readyOn: e.target.value }))} /></Field>}
+        <Field label="Trim vendor"><select className="input" value={src.trimVendorId} onChange={e => setSrc(x => ({ ...x, trimVendorId: e.target.value }))}><option value="">sourcing adds</option>{db.vendors.filter(v => !v.kind.endsWith('mill') && !/factory/i.test(v.kind)).map(v => <option key={v.id} value={v.id}>{v.name}</option>)}</select></Field>
+      </div>
     </Section>}
     {show('tech') && <Section title="Tech pack" collapsible={false} right={<span className="text-[11.5px]" style={faint}>one PDF</span>}>
       <Field label="Tech pack PDF" hint="one PDF with every page of the tech pack"><div className="flex gap-2 items-center flex-wrap"><label className="file-btn"><input type="file" accept=".pdf" onChange={e => setTpFile(e.target.files?.[0] ?? null)} />{tpFile ? <span className="file-on">📎 {tpFile.name}</span> : 'Upload PDF'}</label>{tpFile && <button type="button" className="vlink text-[12px]" onClick={() => setTpFile(null)}>remove</button>}</div></Field>

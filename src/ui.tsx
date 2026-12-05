@@ -210,10 +210,18 @@ export function Tabs({ tabs, active, onChange, wrap }: { tabs: { id: string; lab
 
 /** A filter you answer with one click — the alternative to stacking every cut
     of the same numbers down one long page. */
-export function Seg<T extends string>({ options, value, onChange, label }: { options: { id: T; label: string; hint?: string; count?: number }[]; value: T; onChange: (id: T) => void; label?: string }) {
+/* 2 Dec 2026: a person's own default for a view switch (Flow or Table, To do or Done…), kept in this browser */
+export function prefOf<T extends string>(key: string): T | null { try { return (localStorage.getItem(`plm.pref.${key}`) as T | null) ?? null; } catch { return null; } }
+function savePref(key: string, v: string | null) { try { if (v == null) localStorage.removeItem(`plm.pref.${key}`); else localStorage.setItem(`plm.pref.${key}`, v); } catch { /* storage off: nothing kept */ } }
+export function Seg<T extends string>({ options, value, onChange, label, remember }: { options: { id: T; label: string; hint?: string; count?: number }[]; value: T; onChange: (id: T) => void; label?: string; remember?: string }) {
+  const [def, setDef] = useState<string | null>(() => remember ? prefOf(remember) : null);
+  const isDef = !!remember && def === value; const defLabel = options.find(o => o.id === def)?.label;
   return <span className="inline-flex items-center gap-2">
     {label && <span className="label" style={{ margin:0 }}>{label}</span>}
     <span className="seg">{options.map(o => <button key={o.id} type="button" title={o.hint} className={o.id === value ? 'on' : ''} onClick={() => onChange(o.id)}>{o.label}{o.count != null && o.count > 0 && <span className="segn">{o.count}</span>}</button>)}</span>
+    {remember && <button type="button" className={`seg-pin${isDef ? ' on' : ''}`} onClick={() => { const nv = isDef ? null : value; savePref(remember, nv); setDef(nv); }}
+      title={isDef ? 'This opens first for you. Click to stop keeping it.' : def ? `Opens first for you now: ${defLabel ?? def}. Click to make "${options.find(o => o.id === value)?.label ?? value}" open first instead.` : 'Make this view open first every time, for you'}>
+      {isDef ? '★ default' : '☆ make default'}</button>}
   </span>;
 }
 

@@ -20,7 +20,7 @@ import { VendorLink } from './Vendors';
 import { SampleSection, MaterialsSection, QcSection, ReceiptLots, SplitSection, ProtoSection, MaterialsCoverSection, FactoryFinalisationSection, FabricFinalisationSection, DocsChecklist, SizeGrid } from './RtwGates';
 import { MILESTONES, MILESTONE_OWNER, PRE_PRODUCTION, MERCHANDISERS, DELAY_REASONS, ROLE_LABEL, RISK, STORES, GARMENT_CATEGORIES, QC_POINTS } from '../domain/reference';
 import type { GarmentCategory, RoleId } from '../domain/types';
-import { Page, Card, Pill, Field, Input, Select, Button, Drawer, KV, Section, Note, dateInput, fromDateInput, Tabs, Empty, usePager, Pager, ExportButton, Seg, useExamples, type Tone } from '../ui';
+import { prefOf, Page, Card, Pill, Field, Input, Select, Button, Drawer, KV, Section, Note, dateInput, fromDateInput, Tabs, Empty, usePager, Pager, ExportButton, Seg, useExamples, type Tone } from '../ui';
 import { ActsBy, OwnerPill } from './Who';
 import { StepFlow } from './Flow';
 import { RtwRequirement } from './RtwRequirement';
@@ -335,7 +335,7 @@ const FLOW_LABEL: Record<FlowState, string> = { done: 'done', late: 'done late',
 
 export function MilestoneGrid({ o, editable, bare, dense }: { o: ProductionOrder; editable: boolean; bare?: boolean; dense?: boolean }) {
   const { setMilestone, skipMilestone } = useApp();
-  const [view, setView] = useState<'flow' | 'table'>(() => typeof window !== 'undefined' && window.innerWidth < 640 ? 'table' : 'flow');   // 2 Dec 2026: on a phone the TNA opens as a list
+  const [view, setView] = useState<'flow' | 'table'>(() => prefOf<'flow' | 'table'>('tna.view') ?? (typeof window !== 'undefined' && window.innerWidth < 640 ? 'table' : 'flow'));   // 2 Dec 2026: on a phone the TNA opens as a list
   const [open, setOpen] = useState<string | null>(null);
   /* 26 Nov 2026: clicking a block brings its editor into view, so the dates and remarks show without scrolling by hand */
   const wrap = useRef<HTMLDivElement>(null);
@@ -396,7 +396,7 @@ export function MilestoneGrid({ o, editable, bare, dense }: { o: ProductionOrder
     <div className="flex items-center gap-3 mb-2 text-[11.5px]" style={faint}>
       {(['done', 'late', 'overdue', 'now', 'pending'] as FlowState[]).map(st => <span key={st} className="flex items-center gap-1"><span style={{ width: 10, height: 10, borderRadius: 3, background: FLOW_COLOR[st], display: 'inline-block' }} />{FLOW_LABEL[st]}</span>)}
       {na.length > 0 && <span className="ml-auto">{na.length} greyed: not in this category's plan · click one to add it</span>}
-      <span className={na.length ? '' : 'ml-auto'}><Seg options={[{ id: 'flow', label: 'Flow' }, { id: 'table', label: 'Table' }]} value={view} onChange={setView} /></span>
+      <span className={na.length ? '' : 'ml-auto'}><Seg remember="tna.view" options={[{ id: 'flow', label: 'Flow' }, { id: 'table', label: 'Table' }]} value={view} onChange={setView} /></span>
     </div>
     <div style={{ display: 'grid', gridTemplateColumns: `repeat(${COLS}, minmax(0, 1fr))`, columnGap: dense ? 22 : 28, rowGap: dense ? 20 : 26 }}>
       {rows.flatMap((row, ri) => { const rev = ri % 2 === 1; const cells = rev ? [...row].reverse() : row; const pad = COLS - row.length;
@@ -429,7 +429,7 @@ export function MilestoneGrid({ o, editable, bare, dense }: { o: ProductionOrder
   </>;
 
   const table = <>
-    <div className="flex items-center mb-2"><span className="ml-auto"><Seg options={[{ id: 'flow', label: 'Flow' }, { id: 'table', label: 'Table' }]} value={view} onChange={setView} /></span></div>
+    <div className="flex items-center mb-2"><span className="ml-auto"><Seg remember="tna.view" options={[{ id: 'flow', label: 'Flow' }, { id: 'table', label: 'Table' }]} value={view} onChange={setView} /></span></div>
     <table className="t">
       <thead><tr><th style={{ width: '26%' }}>Milestone</th><th>Plan</th><th>Revised</th><th>Actual</th><th>Why it moved</th><th></th></tr></thead>
       <tbody>

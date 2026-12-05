@@ -12,7 +12,7 @@ import { fmtDate, fmtMoney, daysAgo } from '../domain/engines';
 import { transfersOf, transferOpenOf, untransferredOf, supplyLinesOf, supplyInvoicesOf, transferMailOf, sendListOf, sendByOf, materialMailTo, materialInvoiceMailOf, materialBatchMailOf, nextSupplyInvoiceNo } from '../domain/rtwPack';
 import { MailCard } from './RtwChain';
 import { MailPreviewButton } from './MailPreview';
-import { Page, Card, Pill, Drawer, Empty, Stats, Input, Button, Section, Select, Seg, MultiFilter, passes } from '../ui';
+import { prefOf, Page, Card, Pill, Drawer, Empty, Stats, Input, Button, Section, Select, Seg, MultiFilter, passes } from '../ui';
 import { RtwRequirement } from './RtwRequirement';
 
 const faint = { color: 'var(--ink-faint)' } as const; const soft = { color: 'var(--ink-soft)' } as const;
@@ -104,7 +104,7 @@ export function Transfers() {
   const { db, role } = useApp();
   const [params, setParams] = useSearchParams();
   const set = (k: string, v: string | null) => { const n = new URLSearchParams(params); v ? n.set(k, v) : n.delete(k); setParams(n, { replace: true }); };
-  const view = (params.get('view') ?? 'check') as 'check' | 'send' | 'done' | 'rest';
+  const view = (params.get('view') ?? prefOf('transfers.view') ?? 'check') as 'check' | 'send' | 'done' | 'rest';
   const [q, setQ] = useState('');
   const nameOf = (id: string | null) => db.vendors.find(v => v.id === id)?.name ?? '—';
   const factoryOf = (o: ProductionOrder) => o.poApproval?.vendorId ?? o.vendorId;
@@ -129,7 +129,7 @@ export function Transfers() {
       { label: 'Shortfalls set', value: back.length },
       { label: 'Invoiced this month', value: fmtMoney(db.orders.reduce((a, o) => a + supplyInvoicesOf(o).filter(i => daysAgo(i.on) <= 30).reduce((x, i) => x + i.amount, 0), 0)) },
     ]} />
-    <div className="pb-3"><Seg value={view} onChange={v => set('view', v === 'check' ? null : v)} options={[{ id: 'check', label: 'To confirm · PO drafts', count: open.length }, { id: 'send', label: lateCount ? `To send · ${lateCount} late` : 'To send · raised POs', count: sendRows.length }, { id: 'done', label: 'Confirmed', count: done.length }, { id: 'rest', label: 'Shortfalls', count: back.length }]} /></div>
+    <div className="pb-3"><Seg remember="transfers.view" value={view} onChange={v => set('view', v)} options={[{ id: 'check', label: 'To confirm · PO drafts', count: open.length }, { id: 'send', label: lateCount ? `To send · ${lateCount} late` : 'To send · raised POs', count: sendRows.length }, { id: 'done', label: 'Confirmed', count: done.length }, { id: 'rest', label: 'Shortfalls', count: back.length }]} /></div>
     <Card className="mb-3"><div className="px-3 py-2.5 flex items-end gap-3 flex-wrap"><Input value={q} onChange={e => setQ(e.target.value)} placeholder="style, PO or factory" style={{ width: 220 }} /></div></Card>
     {view === 'send' ? (sendRows.filter(hit).length === 0 ? <Card><Empty title="Nothing to send." body="Once a PO is raised, every material BSC supplies lands here until you mark it sent." /></Card>
       : <Card><table className="t"><thead><tr><th>PO · style</th><th>Factory</th><th>To send</th><th className="num">Value</th><th>Send by</th><th>PO raised</th></tr></thead>

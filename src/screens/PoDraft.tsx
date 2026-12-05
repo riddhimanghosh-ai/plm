@@ -9,7 +9,7 @@ import { useApp } from '../store';
 import type { ApproverRole, CostReply, ProductionOrder } from '../domain/types';
 import { fmtDate, fmtMoney, TODAY, addDays } from '../domain/engines';
 import { poDraftOf, poTotalsOf, replyFlagsOf, approvalOf, poGroupOf, landsAtOf, termsOf } from '../domain/rtwPack';
-import { Page, Card, Pill, Drawer, Empty, Stats, Input, Select, Button, Field, Seg, MultiFilter, passes } from '../ui';
+import { prefOf, Page, Card, Pill, Drawer, Empty, Stats, Input, Select, Button, Field, Seg, MultiFilter, passes } from '../ui';
 import { RtwRequirement } from './RtwRequirement';
 
 const faint = { color: 'var(--ink-faint)' } as const; const soft = { color: 'var(--ink-soft)' } as const;
@@ -33,7 +33,7 @@ export function PoDraft() {
   const can = role === 'design' || role === 'owner';
   const [params, setParams] = useSearchParams();
   const set = (k: string, v: string | null) => { const n = new URLSearchParams(params); v ? n.set(k, v) : n.delete(k); setParams(n, { replace: true }); };
-  const view = (params.get('view') ?? 'open') as 'open' | 'sent';
+  const view = (params.get('view') ?? prefOf('poDraft.view') ?? 'open') as 'open' | 'sent';
   const nameOf = (id: string) => db.vendors.find(v => v.id === id)?.name ?? id;
   const [by, setBy] = useState<By>('both'); const [state, setState] = useState('all'); const [recFac, setRecFac] = useState<string[]>([]); const [q, setQ] = useState('');
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -68,7 +68,7 @@ export function PoDraft() {
       { label: 'Waiting on factory replies', value: n('waiting') },
       { label: 'With HOD and finance', value: sentGroups.length },
     ]} />
-    <div className="pb-3"><Seg value={view} onChange={v => set('view', v === 'open' ? null : v)} options={[{ id: 'open', label: 'Counter sourcing · no PO yet', count: all.length }, { id: 'sent', label: 'Sent for approval', count: sentGroups.length }]} /></div>
+    <div className="pb-3"><Seg remember="poDraft.view" value={view} onChange={v => set('view', v)} options={[{ id: 'open', label: 'Counter sourcing · no PO yet', count: all.length }, { id: 'sent', label: 'Sent for approval', count: sentGroups.length }]} /></div>
 
     {view === 'open' && <>
       <div className="po-bar">

@@ -8,7 +8,7 @@ import { useApp } from '../store';
 import type { ProductionOrder, SuppliedBy } from '../domain/types';
 import { fmtDate } from '../domain/engines';
 import { itemLinesOf, factoryBuyOf, packOf, WHO_LABEL, type ItemState } from '../domain/rtwPack';
-import { Section, Pill, Button, Field, Input, Seg, fromDateInput, dateInput, type Tone } from '../ui';
+import { prefOf, Section, Pill, Button, Field, Input, Seg, fromDateInput, dateInput, type Tone } from '../ui';
 import { ActsBy } from './Who';
 
 const STATE: Record<ItemState, { tone: Tone; word: string }> = {
@@ -20,7 +20,7 @@ const KIND: Record<string, string> = { fabric: 'Cloth', trim: 'Trim', packaging:
 export function ItemLinesSection({ o, merchant, children }: { o: ProductionOrder; merchant: boolean; children?: React.ReactNode }) {
   const { db, logFactoryBuy, receiveMaterial, askCutRatio } = useApp();
   const rows = itemLinesOf(o); const p = packOf(o);
-  const [show, setShow] = useState<'all' | 'coming' | 'in'>('all');
+  const [show, setShow] = useState<'all' | 'coming' | 'in'>(() => prefOf<'all' | 'coming' | 'in'>('items.show') ?? 'all');
   const [open, setOpen] = useState<number | null>(null);
   const [f, setF] = useState({ poNo: '', orderedOn: '', expectedOn: '', receivedOn: '', receivedQty: '', note: '' });
   const faint = { color: 'var(--ink-faint)' } as const;
@@ -41,7 +41,7 @@ export function ItemLinesSection({ o, merchant, children }: { o: ProductionOrder
           <span style={faint}>{done} at the factory{todo ? ` · ${todo} ${g.w === 'bsc' ? 'not sent yet' : 'not ordered yet'}` : ''}</span>
         </div>; })}
     </div>
-    <div className="flex items-center gap-2 py-2 flex-wrap"><Seg value={show} onChange={setShow} options={[{ id: 'all', label: 'Every item', count: rows.length }, { id: 'coming', label: 'Still to come', count: rows.length - atFactory }, { id: 'in', label: 'At the factory', count: atFactory }]} />
+    <div className="flex items-center gap-2 py-2 flex-wrap"><Seg remember="items.show" value={show} onChange={setShow} options={[{ id: 'all', label: 'Every item', count: rows.length }, { id: 'coming', label: 'Still to come', count: rows.length - atFactory }, { id: 'in', label: 'At the factory', count: atFactory }]} />
       <span className="text-[12px] ml-auto" style={faint}>{merchant ? 'Log the factory\'s order and what landed on its behalf.' : 'The merchandiser logs the factory\'s side.'}</span></div>
     <div style={{ overflowX: 'auto' }}><table className="t compact il-table">
       <thead><tr><th style={{ width: '26%' }}>Item</th><th style={{ width: '18%' }}>Who gets it there</th><th className="num" style={{ width: '13%' }}>Should receive</th><th style={{ width: '17%' }}>Received</th><th>Where it is · next</th></tr></thead>

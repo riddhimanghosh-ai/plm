@@ -8,7 +8,7 @@ import { useApp } from '../store';
 import type { ProductionOrder } from '../domain/types';
 import { fmtDate, daysAgo } from '../domain/engines';
 import { packOf, packReadyOf, poFabricsOf } from '../domain/rtwPack';
-import { Page, Card, Pill, Drawer, Empty, Seg, Input } from '../ui';
+import { prefOf, Page, Card, Pill, Drawer, Empty, Seg, Input } from '../ui';
 import { VendorLink } from './Vendors';
 import { RtwRequirement } from './RtwRequirement';
 
@@ -17,7 +17,7 @@ export function RtwSourcing() {
   const { db } = useApp();
   const [params, setParams] = useSearchParams();
   const set = (k: string, v: string | null) => { const n = new URLSearchParams(params); v ? n.set(k, v) : n.delete(k); setParams(n, { replace: true }); };
-  const view = (params.get('view') ?? 'vendors') as 'vendors' | 'send';
+  const view = (params.get('view') ?? prefOf('rtwSourcing.view') ?? 'vendors') as 'vendors' | 'send';
   const [q, setQ] = useState('');
   const match = (o: ProductionOrder) => !q.trim() || `${o.styleName} ${o.poNo ?? ''}`.toLowerCase().includes(q.trim().toLowerCase());
   const faint = { color: 'var(--ink-faint)' } as const;
@@ -32,7 +32,7 @@ export function RtwSourcing() {
 
   return <Page title="Sourcing · RTW" lede="The vendors you owe against BOM lines on requirements, and the cloth and trims BSC sends to factories.">
     <div className="flex items-center gap-3 flex-wrap mb-3">
-      <Seg value={view} onChange={v => set('view', v === 'vendors' ? null : v)} options={[
+      <Seg remember="rtwSourcing.view" value={view} onChange={v => set('view', v)} options={[
         { id: 'vendors', label: 'Vendors on the BOM · requirements', count: vendorRows.length, hint: 'against each BOM line: who supplies it, the vendor and the rate; add more than one option and category picks' },
         { id: 'send', label: 'Send to the factory · BSC sends', count: sendRows.length, hint: 'POs where BSC supplies the cloth and trims' },
       ]} />

@@ -1,3 +1,4 @@
+import type React from 'react';
 /* BOM and COGS — the tech pack's material list and the New Cogs Working sheet,
    computed on the record instead of retyped per season. Design owns
    the BOM; Sourcing owns the cost inputs; the FOB production closes wins. */
@@ -18,7 +19,7 @@ import { ActsBy, OwnerPill } from './Who';
 const KIND_LABEL: Record<BomLine['kind'], string> = { fabric:'Fabric', trim:'Trim card', packaging:'Packaging' };
 
 /* summary: on the requirement the vendors table below already lists every line, so the BOM shows its totals and the edit, not the same lines again */
-export function BomSection({ o, editable, open, summary }: { o: ProductionOrder; editable: boolean; open?: boolean; summary?: boolean }) {
+export function BomSection({ o, editable, open, summary, title }: { o: ProductionOrder; editable: boolean; open?: boolean; summary?: boolean; title?: React.ReactNode }) {
   const { db, updateBom } = useApp();
   const bc = bomCostOf(db, o);
   const [lines, setLines] = useState<BomLine[]>(o.bom);
@@ -28,7 +29,7 @@ export function BomSection({ o, editable, open, summary }: { o: ProductionOrder;
   const upd = (i: number, patch: Partial<BomLine>) => setLines(ls => ls.map((l, k) => (k === i ? { ...l, ...patch } : l)));
   const groups = (['fabric', 'trim', 'packaging'] as const).map(k => ({ k, rows: (editing ? lines : o.bom).map((l, i) => ({ l, i })).filter(x => x.l.kind === k) }));
   return (
-    <Section title={`BOM · ${o.bom.length} lines`} defaultOpen={open} right={<div className="flex gap-2 items-center"><OwnerPill editable={editable} owner="Design" />{!editable && <ActsBy role="design" does="edits the BOM" inline />}{editable && !editing && <Button size="sm" onClick={() => { setLines(o.bom); setEditing(true); }}>Edit · upload Excel</Button>}</div>}>
+    <Section title={title ?? `BOM · ${o.bom.length} lines`} defaultOpen={open} collapsible={!title} right={<div className="flex gap-2 items-center">{editing && <><Button variant="primary" size="sm" onClick={() => { updateBom(o.id, lines); setEditing(false); }}>Save BOM</Button><Button size="sm" variant="ghost" onClick={() => setEditing(false)}>Cancel</Button></>}<OwnerPill editable={editable} owner="Design" />{!editable && <ActsBy role="design" does="edits the BOM" inline />}{editable && !editing && <Button size="sm" onClick={() => { setLines(o.bom); setEditing(true); }}>Edit · upload Excel</Button>}</div>}>
       {!editing && summary && <div className="bom-sum-wrap sheet">
         <BomSheet o={o} />
         <div className="bom-sheet-foot">

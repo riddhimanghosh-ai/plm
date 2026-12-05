@@ -8,7 +8,7 @@ import { useApp } from '../store';
 import type { MarketingDetails, ProductionOrder } from '../domain/types';
 import { fmtDate, fmtMoney, daysAgo } from '../domain/engines';
 import { marketingDraftOf } from '../domain/rtwPack';
-import { Page, Card, Pill, Drawer, Empty, Stats, Input, Button, Section, Field, Seg, MultiFilter, passes } from '../ui';
+import { prefOf, Page, Card, Pill, Drawer, Empty, Stats, Input, Button, Section, Field, Seg, MultiFilter, passes } from '../ui';
 import { RtwRequirement } from './RtwRequirement';
 
 const faint = { color: 'var(--ink-faint)' } as const; const soft = { color: 'var(--ink-soft)' } as const;
@@ -62,7 +62,7 @@ export function Marketing() {
   const { db } = useApp();
   const [params, setParams] = useSearchParams();
   const set = (k: string, v: string | null) => { const n = new URLSearchParams(params); v ? n.set(k, v) : n.delete(k); setParams(n, { replace: true }); };
-  const view = (params.get('view') ?? 'todo') as 'todo' | 'done';
+  const view = (params.get('view') ?? prefOf('marketing.view') ?? 'todo') as 'todo' | 'done';
   const [cats, setCats] = useState<string[]>([]); const [q, setQ] = useState('');
   const all = db.orders.filter(o => o.status !== 'Cancelled' && ((o.costQuery?.replies.length ?? 0) > 0 || o.enigmaProduct || o.marketing));
   const todo = all.filter(o => !o.marketing?.doneOn).sort((a, b) => a.targetInhouse.localeCompare(b.targetInhouse));
@@ -78,7 +78,7 @@ export function Marketing() {
       { label: 'Draft saved', value: todo.filter(o => o.marketing?.savedOn).length },
       { label: 'Done · ready for go-live', value: done.length, tone: 'good' },
     ]} />
-    <div className="pb-3"><Seg value={view} onChange={v => set('view', v === 'todo' ? null : v)} options={[{ id: 'todo', label: 'To do', count: todo.length }, { id: 'done', label: 'Done', count: done.length }]} /></div>
+    <div className="pb-3"><Seg remember="marketing.view" value={view} onChange={v => set('view', v)} options={[{ id: 'todo', label: 'To do', count: todo.length }, { id: 'done', label: 'Done', count: done.length }]} /></div>
     <Card className="mb-3"><div className="px-3 py-2.5 flex items-end gap-3 flex-wrap">
       <MultiFilter value={cats} onChange={setCats} label="Category" options={[{ id: 'all', label: 'Every category' }, ...catsAll.map(c => ({ id: c, label: c, count: all.filter(o => o.category === c).length }))]} />
       <Input value={q} onChange={e => setQ(e.target.value)} placeholder="style, code or PO" style={{ width: 200 }} />
