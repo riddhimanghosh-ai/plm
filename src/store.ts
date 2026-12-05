@@ -429,7 +429,7 @@ function makeTransfer(db: Db, o: ProductionOrder, only?: number[]) {
   o.transfers = open ? (o.transfers ?? []).map(x => x.id === open.id ? t : x) : [...(o.transfers ?? []), t];
   (o.activity = o.activity ?? []).push({ at: new Date(TODAY).toISOString(), who: 'PLM', what: `Transfer note ${t.no} ${open ? 'rewritten' : 'written'} for what BSC sends · ${lines.length} line${lines.length === 1 ? '' : 's'} · with Desai` });
 }
-const SEED_VERSION = 197;
+const SEED_VERSION = 198;
 const now = () => new Date(TODAY.getTime() + (Date.now() - BOOT)).toISOString();
 
 let saveWarned = false;
@@ -514,7 +514,7 @@ const touch = (fn: (db: Db) => void, msg?: string, tone: Toast['tone'] = 'ok') =
         'Revised PO approved and mailed to the factory.');
     };
   return {
-    db: SEED, role: 'design', personId: 'kunal', storeId: 'plh', factoryId: 'mahendra', toasts: [], undoStack: [], views: [], settings: { ppFreezeHours: 2, quiet: true }, demoAll: true, portalRole: null, setPortalRole: r => { if (get().portalRole !== r) set({ portalRole: r }); },
+    db: SEED, role: 'design', personId: 'kunal', storeId: 'plh', factoryId: 'mahendra', toasts: [], undoStack: [], views: [], settings: { ppFreezeHours: 2, quiet: true }, demoAll: false, portalRole: null,   /* 5 Dec 2026: walkthrough is opt-in; each portal behaves as if that team had signed in */ setPortalRole: r => { if (get().portalRole !== r) set({ portalRole: r }); },
     setDemoAll: v => { set({ demoAll: v }); get().toast(v ? 'Walkthrough mode on — every team\u2019s screens and buttons are open to you. Each one still says whose step it is.' : 'Walkthrough mode off — every screen still opens, but you only change what your team does; the rest is view only.'); },
     setQuiet: on => { set(s => ({ settings: { ...s.settings, quiet: on } })); },
     setFreezeHours: h => { set(s => ({ settings: { ...s.settings, ppFreezeHours: Math.max(0, Math.min(24, h)) } })); get().toast(`Freeze window set to ${Math.max(0, Math.min(24, h))} h — orders punched since then are held back from the plan.`); },
@@ -2347,7 +2347,7 @@ const touch = (fn: (db: Db) => void, msg?: string, tone: Toast['tone'] = 'ok') =
     const person = RTW_ONLY && !RTW_ROLES.includes(found.role) ? (PEOPLE.find(x => x.id === 'kunal') ?? found) : found;
     /* v100: the plain, quiet view is the default — explainers and example strips are opt-in from Demo settings */
     const settings = { ppFreezeHours: 2, ...(p.settings ?? {}), ...(version < 100 ? { quiet: true } : {}) };
-    return { ...p, settings, storeId, personId: person.id, role: person.role,
+    return { ...p, settings, ...(version < 198 ? { demoAll: false } : {}), storeId, personId: person.id, role: person.role,
       ...(version < SEED_VERSION ? { db: structuredClone(SEED) } : {}) } as AppState;   // any bump of the version reseeds the demo data
   },
   onRehydrateStorage: () => (state) => { applyTrackerConfig(state?.db?.trackerConfig); },

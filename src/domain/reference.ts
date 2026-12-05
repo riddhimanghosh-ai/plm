@@ -28,6 +28,9 @@ export const PEOPLE: Person[] = [
   /* 19 Nov 2026: Desai sends what BSC supplies to the factory against the transfer note; marketing writes the product details */
   { id:'desai',      name:'Desai',       role:'materials',  title:'Material transfers — cloth and trims BSC sends to factories' },
   { id:'mkt',        name:'Marketing',   role:'marketing',  title:'Marketing — product copy, buzzwords, launch details' },
+  /* 5 Dec 2026: every portal signs in as its own person */
+  { id:'hod',        name:'HOD',         role:'hod',        title:'Head of department — approves POs' },
+  { id:'fin',        name:'Finance',     role:'finance',    title:'Finance — approvals, invoices, notes, payments' },
   { id:'sairam',     name:'Sairam',      role:'owner',      title:'Owner / CEO — sees every screen' },
   /* the four pre-production desks: every person signs in with their own name, so the desk log says who took up
      and finished each order; everyone on a team sees the same desk. Names are placeholders until BSC shares the teams. */

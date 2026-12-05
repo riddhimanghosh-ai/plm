@@ -204,7 +204,8 @@ export function Shell() {
         {/* who you are is one quiet line; the switches under it are demo scaffolding
             and fold away until asked for */}
         <div className="mt-auto flex flex-col gap-2 px-1">
-          <div className="px-1 text-[12.5px] leading-snug" style={{ color:'var(--sidebar-ink)' }}>{me.name}<div className="text-[11px]" style={{ color:'var(--sidebar-soft)' }}>{me.title}{demoAll ? ' · walkthrough' : ''}</div>{!demoAll && portalRole && portalRole !== 'owner' && portalRole !== me.role && <div className="acting-as">Working here as <b>{ROLE_LABEL[portalRole] ?? portalRole}</b></div>}</div>
+          {(() => { const pp = !demoAll && portalRole && portalRole !== 'owner' && portalRole !== me.role ? (PEOPLE.find(x => x.role === portalRole && (portalRole !== 'warehouse' || x.id === 'prince')) ?? me) : me;
+            return <div className="px-1 text-[12.5px] leading-snug" style={{ color:'var(--sidebar-ink)' }}><span className="text-[10.5px] uppercase tracking-[.1em]" style={{ color:'var(--sidebar-soft)' }}>{demoAll ? 'Walkthrough · every screen' : 'Signed in as'}</span><div>{pp.name}</div><div className="text-[11px]" style={{ color:'var(--sidebar-soft)' }}>{pp.title}{!demoAll && portalRole && portalRole !== 'owner' ? ` · ${ROLE_LABEL[portalRole] ?? portalRole}` : ''}</div></div>; })()}
           <ThemePicker />
           <details className="demo-fold flex flex-col gap-2 px-1">
           <summary>Demo settings</summary>
