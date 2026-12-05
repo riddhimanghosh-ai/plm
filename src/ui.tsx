@@ -286,18 +286,21 @@ export function Drawer({ open, onClose, title, subtitle, back, children }: { ope
      screen does not come back as a sliver on a large one */
   /* default (12 Nov 2026): everything right of the sidebar except a ~100px strip of the list, so the sidebar and a
      sliver of the list stay in view; a width the person drags to is remembered as a share of the window and wins */
-  const [width, setWidth] = useState(() => { const f = Number(localStorage.getItem(DRAWER_W)); if (f >= 0.5 && f <= 0.95)   /* 19 Nov 2026: a saved sliver (under half the window) is ignored; the drawer opens wide */ return Math.max(380, Math.round(window.innerWidth * f));
-    const side = document.querySelector('aside')?.getBoundingClientRect().width ?? 264; return Math.max(380, Math.round(window.innerWidth - side - 100)); });
-  const drag = useRef<{ x: number; w: number } | null>(null);
+  /* 5 Dec 2026 (user: "the drawer width reduces sometimes"): the width is kept as a share of the window, not in pixels,
+     so it follows the window both ways; a width the person drags to is remembered as that share */
+  const defaultFrac = () => { const side = document.querySelector('aside')?.getBoundingClientRect().width ?? 264; return Math.min(0.95, Math.max(0.5, (window.innerWidth - side - 100) / window.innerWidth)); };
+  const [frac, setFrac] = useState<number | null>(() => { const f = Number(localStorage.getItem(DRAWER_W)); return f >= 0.5 && f <= 0.95 ? f : null; });   // null: nobody has dragged it, so the default follows the window
+  const [, setVw] = useState(() => window.innerWidth);
   const clamp = (w: number) => Math.max(380, Math.min(window.innerWidth - 120, w));
+  const width = clamp(Math.round(window.innerWidth * (frac ?? defaultFrac())));
+  const drag = useRef<{ x: number; w: number } | null>(null);
   useEffect(() => {
-    const move = (e: PointerEvent) => { if (!drag.current) return; setWidth(clamp(drag.current.w + (drag.current.x - e.clientX))); };
-    const up = () => { if (!drag.current) return; drag.current = null; document.body.style.userSelect = ''; setWidth(w => { localStorage.setItem(DRAWER_W, String(Math.min(0.95, Math.max(0.3, w / window.innerWidth)))); return w; }); };
-    window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
-    return () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
+    const move = (e: PointerEvent) => { if (!drag.current) return; setFrac(clamp(drag.current.w + (drag.current.x - e.clientX)) / window.innerWidth); };
+    const up = () => { if (!drag.current) return; drag.current = null; document.body.style.userSelect = ''; setFrac(f => { const v = Math.min(0.95, Math.max(0.5, f ?? defaultFrac())); localStorage.setItem(DRAWER_W, String(v)); return v; }); };
+    const resize = () => setVw(window.innerWidth);   // re-render: the width is worked out from the share each time
+    window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('resize', resize);
+    return () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('resize', resize); };
   }, []);
-  /* the window got smaller than the remembered width */
-  useEffect(() => { const r = () => setWidth(w => clamp(w)); window.addEventListener('resize', r); return () => window.removeEventListener('resize', r); }, []);
   useEffect(() => { if (!open) return;
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && onTop()) onClose(); };
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [open, onClose, onTop]);
@@ -323,7 +326,7 @@ export function Drawer({ open, onClose, title, subtitle, back, children }: { ope
       {/* the grab edge — drag to resize, double-click to go back to half */}
       <div className="drawer-grip no-print" role="separator" aria-orientation="vertical" aria-label="Drag to resize this panel"
         onPointerDown={e => { drag.current = { x: e.clientX, w: width }; document.body.style.userSelect = 'none'; (e.target as HTMLElement).setPointerCapture?.(e.pointerId); }}
-        onDoubleClick={() => { setWidth(Math.round(window.innerWidth * 0.5)); localStorage.setItem(DRAWER_W, '0.5'); }}
+        onDoubleClick={() => { setFrac(0.5); localStorage.setItem(DRAWER_W, '0.5'); }}
         title="Drag to resize · double-click for half the screen" />
       <div className="px-5 py-1.5 sticky top-0" style={{ background:'var(--ground)', borderBottom:'1px solid var(--line)', zIndex:6 }}>
         {back && <button type="button" className="vlink text-[12.5px] mb-1 no-print" style={{ textDecoration:'none' }} onClick={back.onClick}>← Back to {back.label}</button>}

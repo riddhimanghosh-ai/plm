@@ -10,7 +10,7 @@ import { poPdfOf, poPdfName, mailFileOf, type MailFile } from '../domain/invoice
 import { useApp } from '../store';
 import type { ProductionOrder, QcPoint, RequirementPack, TechPackKey, PoInvoice, FabricBy, PoDoc, PoLine, ApproverRole } from '../domain/types';
 import { fmtDate, daysAgo, receiptOf, fmtMoney, costingOf, netOf } from '../domain/engines';
-import { TECH_PACK_ITEMS, QC_POINTS, FABRIC_BY_LABEL, RTW_SIZES } from '../domain/reference';
+import { TECH_PACK_ITEMS, QC_POINTS, FABRIC_BY_LABEL, RTW_SIZES, MILESTONES, MILESTONE_OWNER, PRE_PRODUCTION } from '../domain/reference';
 import { draftFromBrief, packOf, packReadyOf, techPackFileOf, recommendFactories, needsHemmingOf, deliveryLocationOf, qcPointsOf, costQueryMail, poMailOf, invoiceMailOf, vendorMail, replyFlagsOf, targetReviseOpenOf, poFabricsOf, poDraftOf, poTotalsOf, poDiffOf, QUERY_FILES, supplyInvoicesOf, packedPcsOf, packingFileOf, dispatchesOf, sentPcsOf, termsOf, orderedBySizeOf, isCmt, taxCodeOf, AQL_LEVELS, clothNeedOf, approvalOf, poLedgerOf, supplyLinesOf, rawMaterialsOf, type Mail, bomOpenOf, poVendorsOf, directCostOf, rtwCogsOf, poGroupOf, countedBy3plOf, landsAtOf } from '../domain/rtwPack';
 import { Section, Pill, Button, KV, Field, Input, Select, fromDateInput, dateInput, useFlagEmpty } from '../ui';
 import { VendorLink } from './Vendors';
@@ -591,20 +591,24 @@ function PoHistorySection({ o }: { o: ProductionOrder }) {
 
 /* ── 4. the TNA form: planned dates back from the factory, through the merchandiser ── */
 export function TnaPlanSection({ o, merchant }: { o: ProductionOrder; merchant: boolean }) {
-  const { submitTnaPlan, skipMilestone } = useApp();
+  const { submitTnaPlan, skipMilestone, setMilestone } = useApp();
   const [plans, setPlans] = useState<Record<string, string>>(() => Object.fromEntries(o.milestones.map(m => [m.key, dateInput(m.plan)])));
   /* 2 Dec 2026: every step on this PO's plan shows; the merchandiser can mark one not needed here, or bring it back */
-  const rows = o.milestones; const live = rows.filter(m => !m.skipped); const tp = o.tnaPlan;
+  /* 5 Dec 2026: every TNA step shows, in the sheet's order; a step this category's plan leaves out (Yarn PO, knitting…) is unticked and can be added */
+  type Row = (typeof o.milestones)[number] & { na?: boolean };
+  const rows: Row[] = (MILESTONES as readonly string[]).map(key => o.milestones.find(m => m.key === key) ?? ({ key, label: key, owner: MILESTONE_OWNER[key] ?? 'production', stage: PRE_PRODUCTION.has(key) ? 'pre-production' : 'production', plan: '', revised: null, actual: null, delayReason: null, na: true } as unknown as Row));
+  const live = rows.filter(m => !m.skipped && !m.na); const tp = o.tnaPlan;
   if (!o.poNo) return <Section title="TNA · planned dates" collapsible={false}><div className="text-[12.5px] py-1" style={faint}>The TNA form goes out with the PO; the factory fills a planned date for every step.</div></Section>;
   const done = !!tp?.submittedOn;
   return <Section title="TNA form · planned dates" collapsible={false} right={<Pill tone={done ? 'good' : daysAgo(tp?.sentOn ?? o.poDate!) > 3 ? 'risk' : 'warn'}>{done ? `submitted ${fmtDate(tp!.submittedOn)}${tp!.by ? ` · ${tp!.by}` : ''}` : `owed · sent ${fmtDate(tp?.sentOn ?? o.poDate)}${daysAgo(tp?.sentOn ?? o.poDate!) > 0 ? ` · ${daysAgo(tp?.sentOn ?? o.poDate!)}d ago` : ''}`}</Pill>}>
     <div className="text-[12.5px] pb-2" style={soft}>{done ? 'The planned date for every step, as the factory returned them. Revised and actual dates are logged on the TNA from here.' : 'Only the planned dates, one per step. The template dates are a starting point; the factory returns its own through the merchandiser.'}</div>
     <div style={{ overflowX: 'auto' }}><table className="t compact">
       <thead><tr><th>#</th><th>Step</th><th>Planned</th><th>Owner</th><th>Needed?</th></tr></thead>
-      <tbody>{rows.map(m => { const i = live.indexOf(m); const off = !!m.skipped; return <tr key={m.key} className={off ? 'tna-off' : undefined}><td className="mono text-[11px]" style={faint}>{off ? '—' : String(i + 1).padStart(2, '0')}</td><td className="font-medium">{off ? <s style={faint}>{m.key}</s> : m.key}</td>
-        <td>{off ? <span className="text-[12px]" style={faint}>not needed{m.skipped?.by ? ` · ${m.skipped.by}` : ''}</span> : !done && merchant ? <Input type="date" value={plans[m.key] ?? ''} onChange={e => setPlans(x => ({ ...x, [m.key]: e.target.value }))} style={{ width: 140 }} /> : <span className="mono text-[12px]">{fmtDate(m.plan)}</span>}</td>
+      <tbody>{rows.map(m => { const i = live.indexOf(m); const off = !!m.skipped || !!m.na; return <tr key={m.key} className={off ? 'tna-off' : undefined}><td className="mono text-[11px]" style={faint}>{off ? '—' : String(i + 1).padStart(2, '0')}</td><td className="font-medium">{off ? <s style={faint}>{m.key}</s> : m.key}</td>
+        <td>{m.na ? <span className="text-[12px]" style={faint}>not in this category's plan</span> : off ? <span className="text-[12px]" style={faint}>not needed{m.skipped?.by ? ` · ${m.skipped.by}` : ''}</span> : !done && merchant ? <Input type="date" value={plans[m.key] ?? ''} onChange={e => setPlans(x => ({ ...x, [m.key]: e.target.value }))} style={{ width: 140 }} /> : <span className="mono text-[12px]">{fmtDate(m.plan)}</span>}</td>
         <td className="text-[11.5px]" style={soft}>{m.owner === 'qc' ? 'QC' : m.owner === 'sourcing' ? 'factory · fabric' : 'factory'}</td>
-        <td>{merchant && o.status !== 'Closed' && (!m.actual || off)
+        <td>{m.na ? (merchant && o.status !== 'Closed' ? <label className="tna-need"><input type="checkbox" checked={false} onChange={() => setMilestone(o.id, m.key, { plan: fromDateInput(plans[m.key] ?? '') ?? new Date().toISOString() }, null)} />add to this PO</label> : <span className="text-[12px]" style={faint}>not in the plan</span>)
+          : merchant && o.status !== 'Closed' && (!m.actual || off)
           ? <label className="tna-need"><input type="checkbox" checked={!off} onChange={e => { if (!e.target.checked && !window.confirm(`Mark "${m.key}" not needed for ${o.poNo}? It drops off the TNA; you can add it back here.`)) return; skipMilestone(o.id, m.key, !e.target.checked); }} />{off ? 'add back' : 'needed'}</label>
           : <span className="text-[12px]" style={faint}>{off ? 'not needed' : m.actual ? 'done' : 'needed'}</span>}</td></tr>; })}</tbody>
     </table></div>

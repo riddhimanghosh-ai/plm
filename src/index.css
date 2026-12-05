@@ -1447,3 +1447,10 @@ table.fab-t tfoot td { border-top: 1.5px solid var(--line); background: var(--su
 .bom-part .pill.role-design, .bom-part .pill.role-sourcing { font-size: 10.5px; }
 .bomv-addbtn { padding: 3px 10px; font-weight: 500; border-radius: 6px; background: var(--surface); border: 1px dashed var(--line); color: var(--accent); }
 .bomv-addbtn:hover { background: color-mix(in srgb, var(--accent) 7%, var(--surface)); border-style: solid; }
+
+/* 5 Dec 2026: a requirement for an existing style, picked from Enigma */
+.ex-pick { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; background: color-mix(in srgb, var(--accent) 3%, var(--surface)); }
+.ex-list { display: flex; flex-direction: column; margin-top: 6px; max-height: 280px; overflow-y: auto; }
+.ex-row { display: grid; grid-template-columns: 170px 1fr auto; gap: 10px; text-align: left; padding: 7px 8px; border-radius: 6px; font-size: 13px; align-items: baseline; }
+.ex-row:hover { background: var(--surface-2); }
+@media (max-width: 640px) { .ex-row { grid-template-columns: 1fr; gap: 2px; } }

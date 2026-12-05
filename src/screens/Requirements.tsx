@@ -1,7 +1,7 @@
 /* Design opens the order: what, how many, in which sizes, by when,
    at what cost. This is the requirement Sourcing quotes against. Today it is
    the first ~12 columns of the tracker plus a phone call. */
-import { useState, useRef, type ReactNode } from 'react';
+import { useState, useRef, useMemo, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useApp } from '../store';
 import { GARMENT_CATEGORIES, SUB_CATEGORIES, SIZE_SETS, TECH_PACK_ITEMS } from '../domain/reference';
@@ -244,8 +244,19 @@ export function RequirementDetail({ o, editable, editableAlloc }: { o: Productio
 }
 
 export function NewRequirement({ onDone, initialMode }: { onDone: (id: string) => void; initialMode?: SourcingMode | null }) {
-  const { db, createRequirement, setSourcingMode, updatePack, attachFiles } = useApp();
+  const { db, createRequirement, setSourcingMode, updatePack, attachFiles, addToEnigma } = useApp();
   const [category, setCategory] = useState<GarmentCategory>('RTW CMT shirts');
+  /* 5 Dec 2026: a requirement can be for an existing style (a reorder). The style list comes from Enigma; in the prototype it is the
+     styles already added to Enigma plus BSC's merchandise master (the planning sheets' options) */
+  type Existing = { key: string; code: string; name: string; category: GarmentCategory | null; sub: string | null; mrp: number | null; colour: string | null; ros: number | null; sizes: string[]; from: ProductionOrder | null };
+  const existing = useMemo<Existing[]>(() => { const seen = new Set<string>(); const out: Existing[] = [];
+    db.orders.filter(o => o.enigmaProduct).forEach(o => { const p = o.enigmaProduct!; const k = p.name.toLowerCase(); if (seen.has(k)) return; seen.add(k);
+      out.push({ key: `o-${o.id}`, code: p.code, name: p.name, category: o.category, sub: o.subCategory, mrp: p.mrp, colour: p.colour, ros: o.rateOfSale ?? null, sizes: p.skus.map(x => x.size), from: o }); });
+    (db.options ?? []).forEach(x => { const k = x.styleName.toLowerCase(); if (seen.has(k)) return; seen.add(k);
+      const cat = (GARMENT_CATEGORIES as readonly string[]).includes(x.subCat1) ? x.subCat1 as GarmentCategory : null; const last = x.weeklySales.slice(-4);
+      out.push({ key: `x-${x.id}`, code: (x.sku ?? x.id).split(/\s+/)[0], name: x.styleName, category: cat, sub: x.subCat2 || null, mrp: x.mrp ?? null, colour: null, ros: last.length ? Math.round(last.reduce((a, b) => a + b, 0) / last.length) : null, sizes: x.sizes, from: null }); });
+    return out.sort((a, b) => a.name.localeCompare(b.name)); }, [db.orders, db.options]);
+  const [kind, setKind] = useState<'new' | 'existing'>('new'); const [pick, setPick] = useState<Existing | null>(null); const [eq, setEq] = useState('');
   const [mode, setMode] = useState<SourcingMode>(initialMode ?? 'bsc-buys');
   const [sub, setSub] = useState(SUB_CATEGORIES['RTW CMT shirts'][0]);
   const [style, setStyle] = useState('');
@@ -274,6 +285,9 @@ export function NewRequirement({ onDone, initialMode }: { onDone: (id: string) =
   const mid = (sizes.length - 1) / 2; const w = sizes.map((_, i) => 1 / (1 + Math.abs(i - mid))); const sum = w.reduce((a, b) => a + b, 0);
   const spread = sizes.map((size, i) => ({ size, qty: Math.max(1, Math.round((w[i] / sum) * Number(qty || 0))) }));
   const [typed, setTyped] = useState<Record<string, number> | null>(null);
+  const choose = (x: Existing) => { setPick(x); setEq(''); setStyle(x.name); if (x.category) { setCategory(x.category); setSub(x.sub && (SUB_CATEGORIES[x.category] as readonly string[]).includes(x.sub) ? x.sub : SUB_CATEGORIES[x.category][0]); }
+    if (x.colour) setColours(x.colour); if (x.ros != null) setRos(String(x.ros));
+    if (x.from) { setBom(x.from.bom.map(l => ({ ...l, options: [], chosen: null }))); const f = x.from.pack?.fabric; if (f) setFab(v => ({ ...v, description: f.description ?? v.description, content: f.content ?? v.content, cpm: f.cpm != null ? String(f.cpm) : v.cpm, widthIn: f.widthIn != null ? String(f.widthIn) : v.widthIn })); } };
   const [bom, setBom] = useState<BomLine[]>(() => defaultBom('RTW CMT shirts', 'new style', true).map(l => l.kind === 'trim' && l.qtyPerPc == null ? { ...l, qtyPerPc: l.item === 'Button' ? 12 : 1 } : l));
   const curve = typed ? Object.entries(typed).filter(([, n]) => n > 0).map(([size, q]) => ({ size, qty: q })) : spread;
   const pcs = typed ? curve.reduce((a, x) => a + x.qty, 0) : Number(qty) || 0;
@@ -302,10 +316,13 @@ export function NewRequirement({ onDone, initialMode }: { onDone: (id: string) =
   const create = async () => {
     const id = createRequirement({
       category, subCategory: sub, styleName: style.trim(), program: null, launchMonth: null, fit: category.includes('hirt') ? 'Tailored Fit' : null,
-      orderQty: Number(qty) || pcs, sizeBreakup: [], targetInhouse: fromDateInput(target)!, targetCost: Number(cost), rateOfSale: ros === '' ? null : Number(ros), styleHandover: iso(TODAY), fabricNominated: nominated, remarks: '', semiStitched: semi, deliverTo: dest,
+      orderQty: Number(qty) || pcs, sizeBreakup: [], targetInhouse: fromDateInput(target)!, targetCost: Number(cost), rateOfSale: ros === '' ? null : Number(ros), styleHandover: iso(TODAY), fabricNominated: nominated, remarks: kind === 'existing' && pick ? `Reorder of an existing style · Enigma ${pick.code}` : '', semiStitched: semi, deliverTo: dest,
       fabricBrief: { look: fab.description.trim() || style.trim(), composition: fab.content.trim() || null, colour: colours.split(/[,;]/)[0]?.trim() || null, weightGsm: null, referenceFabricId: null, notes: brief.trim() },
       bom: bom.map(l => l.kind === 'fabric' ? { ...l, item: (fab.description.trim() || style.trim()) } : l).filter(l => l.item.trim()),
     });
+    if (kind === 'existing' && pick) { const p = pick.from?.enigmaProduct;
+      addToEnigma(id, p ? { code: p.code, name: p.name, mrp: p.mrp, category: p.category, fit: p.fit, colour: p.colour, description: p.description, skus: p.skus.map(x => ({ ...x, qty: 0 })) }
+        : { code: pick.code, name: pick.name, mrp: pick.mrp ?? 0, category: pick.category ?? category, fit: null, colour: pick.colour, description: null, skus: pick.sizes.map(sz => ({ size: sz, sku: `${pick.code}-${sz}`, qty: 0 })) }); }
     const techPack: Partial<Record<TechPackKey, string>> = {}; TECH_PACK_ITEMS.forEach(it => { const v = (tp[it.key] ?? '').trim(); if (v) techPack[it.key] = v; });
     updatePack(id, { techPack, techPackFile: tpFile?.name ?? null, fabric: { description: fab.description.trim() || null, content: fab.content.trim() || null, image: fabPhoto?.name ?? null, swatchAnalyser: fab.swatchAnalyser.trim() || null, cpm: fab.cpm === '' ? null : Number(fab.cpm), rate: fab.rate === '' ? null : Number(fab.rate), widthIn: fab.widthIn === '' ? null : Number(fab.widthIn) , ...(src.vendorId ? { vendorId: src.vendorId } : {}), ...(src.code.trim() ? { vendorFabricCode: src.code.trim() } : {}), ...(src.blocked ? { blockedMetres: Number(src.blocked) } : {}), ...(src.readiness ? { readiness: src.readiness, readyOn: src.readiness === 'date' ? fromDateInput(src.readyOn) : null } : {}), ...(src.trimVendorId ? { trimVendorId: src.trimVendorId } : {}) },
       trimCard: trimFile?.name ?? (trimName.trim() || null), trimLines: trimLines.map(x => ({ colour: x.colour, item: x.item, supplierCode: x.supplierCode || null, image: x.image || null })), colours: colours.split(/[,;]/).map(x => x.trim()).filter(Boolean), brief: brief.trim() || null, clothBy });
@@ -325,6 +342,16 @@ export function NewRequirement({ onDone, initialMode }: { onDone: (id: string) =
     </div>
     <div className={`rtw-form${view === 'blocks' ? ' rtw-blocks' : ''}`}>
     {show('ask') && <Section title="Style and production ask" collapsible={false}>
+      <div className="flex gap-2 flex-wrap pb-2">{([['new', 'A new style'], ['existing', 'An existing style · reorder from Enigma']] as const).map(([k, l]) => <button key={k} type="button" className={`dest-opt${kind === k ? ' on' : ''}`} onClick={() => { setKind(k); if (k === 'new') setPick(null); }}><span className="dest-dot" />{l}</button>)}</div>
+      {kind === 'existing' && <div className="ex-pick">
+        {pick ? <div className="flex items-center gap-2 flex-wrap"><span className="pill">Enigma</span><span className="mono text-[12.5px]">{pick.code}</span><b className="text-[13.5px]">{pick.name}</b>
+            <span className="text-[12px]" style={faint}>{[pick.category, pick.sub, pick.mrp ? `MRP ${fmtMoney(pick.mrp)}` : null, pick.sizes.length ? `${pick.sizes.length} sizes` : null, pick.ros != null ? `selling ${pick.ros} a week` : null].filter(Boolean).join(' · ')}</span>
+            <button type="button" className="vlink text-[12px] ml-auto" onClick={() => setPick(null)}>change</button>
+            <div className="text-[11.5px] w-full" style={faint}>Filled from the style{pick.from ? ': name, category, colour, rate of sale, the BOM and the cloth' : ': name, category, rate of sale'}. Check and change anything below. It is already in Enigma, so the Enigma step is ticked.</div></div>
+          : <><Field label="Find the style in Enigma"><Input autoFocus value={eq} onChange={e => setEq(e.target.value)} placeholder={`style name or code · ${existing.length} styles`} /></Field>
+            <div className="ex-list">{existing.filter(x => !eq.trim() || `${x.name} ${x.code}`.toLowerCase().includes(eq.trim().toLowerCase())).slice(0, 8).map(x => <button key={x.key} type="button" className="ex-row" onClick={() => choose(x)}>
+              <span className="mono">{x.code}</span><span>{x.name}</span><span style={faint}>{[x.category ?? x.sub, x.mrp ? fmtMoney(x.mrp) : null].filter(Boolean).join(' · ')}</span></button>)}</div></>}
+      </div>}
       <div className="grid gap-2.5 py-1" style={{ gridTemplateColumns:'1fr 1fr' }}>
         <Field label="Category (decides the milestone template)"><Select value={category} onChange={v => { setCategory(v as GarmentCategory); setSub(SUB_CATEGORIES[v as GarmentCategory][0]); }} options={GARMENT_CATEGORIES.map(c => ({ value:c, label:c }))} /></Field>
         <Field label="Sub-category"><Select value={sub} onChange={setSub} options={SUB_CATEGORIES[category].map(s => ({ value:s, label:s }))} /></Field>
