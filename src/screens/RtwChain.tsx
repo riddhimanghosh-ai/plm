@@ -334,7 +334,7 @@ export function PoInvoicesSection({ o, prod }: { o: ProductionOrder; prod: boole
         {x.tone && <span className={`step-block-dot ${x.tone}`} aria-hidden />}{x.label}</button>)}
     </div>
     {part === 'docs' && <div style={{ overflowX: 'auto' }}><table className="t compact inv-lines">
-      <thead><tr><th>Document</th><th>No.</th><th>What</th><th className="num">Amount ₹</th><th>Who pays</th><th>File</th><th>Physical invoice</th><th>Paid</th><th></th></tr></thead>
+      <thead><tr><th>Document</th><th>No.</th><th>What</th><th className="num">Amount ₹</th><th>Who pays</th><th>File</th><th>Counted in</th><th>Physical invoice</th><th>Paid</th><th></th></tr></thead>
       <tbody>{rows.map(r => <tr key={r.id}>
         <td><Pill tone={r.doc === 'credit-note' ? 'good' : r.doc === 'debit-note' ? 'risk' : 'neutral'}>{DOC_LABEL[r.doc ?? 'invoice']}</Pill></td>
         <td className="mono text-[12px]">{r.no}</td>
@@ -342,6 +342,11 @@ export function PoInvoicesSection({ o, prod }: { o: ProductionOrder; prod: boole
         <td className="num">{fmtMoney(r.amount)}</td>
         <td><Pill tone={r.direction === 'factory-to-bsc' ? 'warn' : 'info'}>{PAYER[r.direction]}</Pill></td>
         <td className="text-[12px]">{r.lines?.length ? <button type="button" className="vlink" onClick={() => setView(r)}>view invoice</button> : r.file ? <span className="vlink">{r.file}</span> : <span style={faint}>—</span>}</td>
+        {/* 7 Dec 2026 (user): finance sees on the factory's invoice whether the goods were counted in, and how many */}
+        <td className="text-[12px]">{r.direction !== 'factory-to-bsc' || r.doc !== 'invoice' ? <span style={faint}>—</span>
+          : !led.counted ? <span style={{ color: 'var(--warn)' }}>not counted in yet<div className="text-[11px]" style={faint}>{o.poMail?.deliveryLocation === 'Vasai · in-house' ? 'Prince' : 'Prince or the 3PL'} to count</div></span>
+          : <span style={{ color: led.shortPcs || led.rejectedPcs ? 'var(--risk)' : 'var(--good)' }}><b>{led.receivedPcs}</b> of {led.poPcs} pcs{led.rejectedPcs ? ` · ${led.rejectedPcs} rejected` : ''}
+            {led.shortPcs ? <div className="text-[11px]">{led.shortPcs} short · {fmtMoney(led.shortValue)} off the payable</div> : <div className="text-[11px]" style={faint}>all in</div>}</span>}</td>
         {/* 7 Dec 2026: only what BSC pays needs matching and paying; what the factory owes BSC is adjusted against the PO */}
         <td className="text-[12px]">{r.direction !== 'factory-to-bsc' ? <span style={faint}>—</span> : fin && !r.paid ? <label className="tna-need"><input type="checkbox" checked={!!r.matched} onChange={e => matchPoInvoice(o.id, r.id, e.target.checked)} />{r.matched ? 'matched' : 'to match'}</label> : r.matched ? <span style={{ color: 'var(--good)' }}>✓ matched</span> : <span style={{ color: 'var(--warn)' }}>to match · finance</span>}</td>
         <td className="text-[12px]">{r.direction !== 'factory-to-bsc' ? <span style={faint}>adjusted</span> : r.paid ? <span><Pill tone="good">Yes</Pill> <span style={faint}>{fmtDate(r.paid.on)}{r.paid.ref ? ` · ${r.paid.ref}` : ''}</span>{r.paid.receipt ? <> <span className="att-chip"><span aria-hidden>📎</span>{r.paid.receipt}</span></> : null}</span>
