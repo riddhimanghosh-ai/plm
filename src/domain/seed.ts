@@ -1746,3 +1746,9 @@ export const SEED: Db = {
   ranges: RANGES.map(x => ({ family: x.family, targetOptions: x.target })),
   blocks, stores: STORES, swatchDispatches, transfers, planningReviews, returns, creditLedger, threads, customerOrders, stockRequests, launches, plans, extraFabric, factoryOutputs, swatchBooks, bookRequests, trims, concepts, attachments, fabricPos, grns, fitSamples, writeOffs, optionRequests,
 };
+
+/* 7 Dec 2026: every factory invoice uploaded at dispatch sits on the PO's invoices; closed POs are matched and paid */
+orders.forEach(o => { const ds = [...(o.dispatches ?? []), ...(o.invoice ? [o.invoice] : [])];
+  ds.forEach((d, k) => { if ((o.poInvoices ?? []).some(r => r.direction === 'factory-to-bsc' && r.no === d.no)) return; const on = d.uploadedOn ?? o.poDate ?? new Date().toISOString(); const closed = o.status === 'Closed';
+    o.poInvoices = [...(o.poInvoices ?? []), { id: `inv-f-${o.id}-${k}`, doc: 'invoice', direction: 'factory-to-bsc', kind: 'other', no: d.no, amount: d.amount, what: `Factory invoice${ds.length > 1 ? ` · part shipment ${k + 1}` : ''}`, file: d.file ?? null, on, by: d.by ?? 'Nitin Singh', note: 'uploaded by the merchandiser',
+      ...(closed ? { matched: { on, by: 'Finance' }, paid: { on, by: 'Finance', ref: `UTR${(90000 + k + o.id.length * 7)}`, receipt: null } } : {}) }]; }); });

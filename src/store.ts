@@ -268,6 +268,9 @@ export interface AppState {
   bulkCreateRequirements(rows: { styleName: string; category: GarmentCategory; subCategory: string; colours: string[]; sizeBreakup: { size: string; qty: number }[]; targetCost: number; targetInhouse: string; semiStitched: boolean; fabric: string | null; content: string | null; clothBy: FabricBy }[]): number;
   addPoInvoice(orderId: string, inv: Omit<PoInvoice, 'id' | 'on' | 'by'>): void;   // Nitin: every invoice on the PO, both ways, for reconciliation
   removePoInvoice(orderId: string, id: string): void;
+  matchPoInvoice(orderId: string, id: string, on: boolean): void;   // finance: the physical invoice is in and matches
+  payPoInvoice(orderId: string, id: string, ref: string | null, receipt: string | null): void;   // finance: paid, with an optional receipt
+  confirmReturn(orderId: string, retId: string, receivedQty: number, note: { no: string; amount: number; file: string | null }): void;   // Desai: excess material back, with the debit note
   pickFactory(orderId: string, vendorId: string, why: string | null): void;   // 26 Nov 2026: production (Nitin) selects the factory from the replies; category drafts the PO on it
   logFactoryBuy(orderId: string, idx: number, patch: Partial<FactoryBuy>): void;   // 25 Nov 2026: merchandiser, for the factory: one BOM line it buys · ordered (its PO, due date) and received
   logFactoryCloth(orderId: string, patch: Partial<NonNullable<ProductionOrder['factoryCloth']>>): void;   // merchandiser: the factory's own fabric PO and receipt; logs the TNA's Fabric PO and Fabric ETA
@@ -403,6 +406,10 @@ function reviseSendList(db: Db, o: ProductionOrder, rev: number) {
   (o.transfers ?? []).forEach(t => { if (t.sentOn) return; t.lines.forEach(l => { if (l.sentOn || l.dropped) return; const q = need.get(l.idx) ?? 0;
     if (!q) l.dropped = { on: at, why: `not needed on revision ${rev} of the PO` };
     else if (q !== l.bomQty) { l.was = l.bomQty; l.bomQty = q; l.sendQty = q; } }); });
+  /* 7 Dec 2026: anything already sent beyond the new need has to come back */
+  const sentBy = new Map<number, { qty: number; l: TransferNote['lines'][number] }>(); (o.transfers ?? []).forEach(t => t.lines.forEach(l => { if (!(l.sentOn || t.sentOn) || l.dropped) return; const x = sentBy.get(l.idx); sentBy.set(l.idx, { qty: (x?.qty ?? 0) + l.sendQty, l }); }));
+  sentBy.forEach(({ qty, l }, idx) => { const back = Math.round((qty - (need.get(idx) ?? 0)) * 100) / 100; const open = (o.materialReturns ?? []).filter(r => r.idx === idx && !r.receivedOn).reduce((a, r) => a + r.qty, 0);
+    if (back - open > 0) o.materialReturns = [...(o.materialReturns ?? []), { id: `ret-${Date.now().toString(36)}-${idx}`, idx, item: l.item, unit: l.unit, qty: Math.round((back - open) * 100) / 100, rate: l.rate, rev, on: at }]; });
   makeTransfer(db, o);
   const gone = (o.transfers ?? []).flatMap(t => t.lines.filter(l => l.dropped?.on === at)); if (gone.length) (o.activity = o.activity ?? []).unshift({ at, who: 'PLM', what: `Revision ${rev}: ${gone.map(l => l.item).join(', ')} no longer to be sent by BSC` });
 }
@@ -429,7 +436,7 @@ function makeTransfer(db: Db, o: ProductionOrder, only?: number[]) {
   o.transfers = open ? (o.transfers ?? []).map(x => x.id === open.id ? t : x) : [...(o.transfers ?? []), t];
   (o.activity = o.activity ?? []).push({ at: new Date(TODAY).toISOString(), who: 'PLM', what: `Transfer note ${t.no} ${open ? 'rewritten' : 'written'} for what BSC sends · ${lines.length} line${lines.length === 1 ? '' : 's'} · with Desai` });
 }
-const SEED_VERSION = 198;
+const SEED_VERSION = 199;
 const now = () => new Date(TODAY.getTime() + (Date.now() - BOOT)).toISOString();
 
 let saveWarned = false;
@@ -1763,6 +1770,14 @@ const touch = (fn: (db: Db) => void, msg?: string, tone: Toast['tone'] = 'ok') =
       touch(db => { const o = db.orders.find(x => x.id === orderId); if (!o) return; o.poInvoices = [...(o.poInvoices ?? []), { ...inv, id: `inv-${Date.now().toString(36)}`, on: now(), by: who() }];
         log(o, `${inv.doc === 'debit-note' ? 'Debit note' : inv.doc === 'credit-note' ? 'Credit note' : 'Invoice'} logged on the PO · ${inv.direction === 'bsc-to-factory' ? 'BSC → factory' : 'factory → BSC'} · ${inv.no} · ₹${inv.amount} · ${inv.what}`); }, 'Invoice logged against the PO for reconciliation.');
     },
+    matchPoInvoice(orderId, id, on) { touch(db => { const o = db.orders.find(x => x.id === orderId); const r = o?.poInvoices?.find(x => x.id === id); if (!o || !r) return; r.matched = on ? { on: now(), by: who() } : null; log(o, `${r.no} ${on ? 'matched with the physical invoice' : 'match undone'}`); }, on ? 'Matched with the physical invoice. It can be paid.' : 'Match undone.'); },
+    payPoInvoice(orderId, id, ref, receipt) { touch(db => { const o = db.orders.find(x => x.id === orderId); const r = o?.poInvoices?.find(x => x.id === id); if (!o || !r || r.paid) return; const at = now();
+        r.paid = { on: at, by: who(), ref, receipt }; o.poPayments = [...(o.poPayments ?? []), { id: `pay-${Date.now().toString(36)}`, on: at, amount: r.amount, ref, note: `against ${r.no}`, by: who() } as never];
+        log(o, `${r.no} paid · ₹${r.amount}${ref ? ` · ${ref}` : ''}${receipt ? ` · receipt ${receipt}` : ''}`); }, 'Marked paid and added to the payments on the PO.'); },
+    confirmReturn(orderId, retId, receivedQty, note) { touch(db => { const o = db.orders.find(x => x.id === orderId); const r = o?.materialReturns?.find(x => x.id === retId); if (!o || !r || r.receivedOn) return; const at = now();
+        r.receivedQty = receivedQty; r.receivedOn = at; r.by = who(); r.note = note;
+        o.poInvoices = [...(o.poInvoices ?? []), { id: `inv-${Date.now().toString(36)}`, doc: 'debit-note', direction: 'factory-to-bsc', kind: 'other', no: note.no, amount: note.amount, what: `${r.item}: ${receivedQty} ${r.unit} back from the factory · PO revision ${r.rev}`, file: note.file, on: at, by: who(), note: 'material returned' }];
+        log(o, `${r.item}: ${receivedQty} of ${r.qty} ${r.unit} back from the factory · debit note ${note.no}`); }, 'Return confirmed and the debit note logged on the PO.'); },
     removePoInvoice(orderId, id) { touch(db => { const o = db.orders.find(x => x.id === orderId); if (!o) return; o.poInvoices = (o.poInvoices ?? []).filter(x => x.id !== id); }); },
     pickFactory(orderId, vendorId, why) {
       touch(db => { const o = db.orders.find(x => x.id === orderId); if (!o || o.poNo || (o.poApproval && approvalOf(o).state !== 'rejected')) return;
@@ -1833,6 +1848,8 @@ const touch = (fn: (db: Db) => void, msg?: string, tone: Toast['tone'] = 'ok') =
         if (o.invoice?.mailedOn) o.dispatches = [...(o.dispatches ?? []), o.invoice];   // the earlier dispatch stays; this one is the next part shipment
         const part = (o.dispatches ?? []).length + 1;
         o.invoice = { ...inv, poNo: o.poNo, part, uploadedOn: now(), by: who(), mailedOn: null, mailedTo: [] };
+        /* 7 Dec 2026: the factory's invoice also lands on the PO's invoices for finance to match and pay */
+        o.poInvoices = [...(o.poInvoices ?? []), { id: `inv-${Date.now().toString(36)}-f`, doc: 'invoice', direction: 'factory-to-bsc', kind: 'other', no: inv.no, amount: inv.amount, what: `Factory invoice · ${inv.packedPcs ?? inv.packingList.reduce((a, x) => a + x.qty, 0)} pcs${part > 1 ? ` · part shipment ${part}` : ''}`, file: inv.file ?? null, on: now(), by: who(), note: 'uploaded by the merchandiser' }];
         const d = o.milestones.find(x => x.key === 'Dispatch'); if (d && !d.actual) d.actual = now();
         log(o, `${part > 1 ? `Part shipment ${part} · ` : ''}Invoice ${inv.no}, packing list (${inv.packedPcs ?? inv.packingList.reduce((a, x) => a + x.qty, 0)} pcs)${inv.eway ? ` and e-way bill ${inv.eway.no}` : ''} added against ${o.poNo}`); },
         'Added against the PO. Send them to Prince when ready.');

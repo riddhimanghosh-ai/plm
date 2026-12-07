@@ -302,7 +302,8 @@ export interface PoPayment { id: string; on: string; amount: number; ref: string
 export interface EwayBill { no: string; on: string | null; validTill: string | null; file: string | null }
 export interface DispatchDocs { no: string; amount: number; uploadedOn: string; by: string; file: string | null; invoiceOn?: string | null; poNo?: string | null; part?: number | null; eway?: EwayBill | null;
   packingList: { size: string; qty: number }[]; packingFile?: string | null; packedPcs?: number | null; mailedOn: string | null; mailedTo: string[]; mail?: MailDraft | null }
-export interface PoInvoice { mailedTo?: string[] | null; mailedOn?: string | null; id: string; lines?: { item: string; qty: number; unit: string; rate: number; amount: number }[] | null; doc?: 'invoice' | 'debit-note' | 'credit-note' | 'other'; direction: 'bsc-to-factory' | 'factory-to-bsc'; kind: 'fabric' | 'trim' | 'service' | 'other'; no: string; amount: number; what: string; file: string | null; on: string; by: string; note: string | null }
+export interface PoInvoice { matched?: { on: string; by: string } | null; paid?: { on: string; by: string; ref: string | null; receipt: string | null } | null;   /* 7 Dec 2026: finance matches the physical invoice, then marks it paid */
+  mailedTo?: string[] | null; mailedOn?: string | null; id: string; lines?: { item: string; qty: number; unit: string; rate: number; amount: number }[] | null; doc?: 'invoice' | 'debit-note' | 'credit-note' | 'other'; direction: 'bsc-to-factory' | 'factory-to-bsc'; kind: 'fabric' | 'trim' | 'service' | 'other'; no: string; amount: number; what: string; file: string | null; on: string; by: string; note: string | null }
 
 export type SampleStage = 'prototype' | 'sample' | 'trial';   // prototype · sampling cycle · trial cycle
 export interface SampleCycleRound { n: number; kind: SampleStage; sentOn: string | null; dueOn: string | null; sampledOn: string | null; trialOn: string | null; outcome: 'approved' | 'remarks' | null; remarks: string | null; cadUpdatedOn: string | null }
@@ -401,6 +402,8 @@ export interface ProductionOrder {
      Desai checks what he can actually send, changes the quantities (the BOM follows), and on Send the invoice is made for
      what went and mailed to the factory with the note. */
   transfers?: TransferNote[] | null;
+  /* 7 Dec 2026: material BSC already sent that a reduced PO no longer needs: it comes back, Desai confirms it and uploads the debit note */
+  materialReturns?: { id: string; idx: number; item: string; unit: string; qty: number; rate: number; rev: number; on: string; receivedQty?: number | null; receivedOn?: string | null; by?: string | null; note?: { no: string; amount: number; file: string | null } | null }[] | null;
   /* 19 Nov 2026 (user): Desai checks BSC's stock during counter sourcing, so factories quote on the real split; after the PO he only dispatches */
   stockCheck?: { on: string; checkedOn: string | null; by: string | null; lines: TransferLine[] } | null;
   /* 19 Nov 2026: marketing fills the product and marketing details while category adds the style to Enigma; go-live waits for it */

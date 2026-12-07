@@ -297,9 +297,17 @@ export function Fold({ icon, title, line, chip, action = 'Show', children, open:
 /* ── 3b. every invoice on the PO, both ways: the factory's to BSC, and BSC's to the factory for material BSC supplied
    that the factory would otherwise have bought. Nitin logs them so accounts can reconcile. ── */
 const INV_KIND: Record<PoInvoice['kind'], string> = { fabric: 'Fabric', trim: 'Trim', service: 'Service', other: 'Other' };
+function PayInline({ onPay }: { onPay: (ref: string | null, receipt: string | null) => void }) {
+  const [open, setOpen] = useState(false); const [ref, setRef] = useState(''); const [rc, setRc] = useState('');
+  if (!open) return <button type="button" className="vlink" onClick={() => setOpen(true)}>No · mark paid</button>;
+  return <span className="flex gap-1 items-center flex-wrap"><input className="input" style={{ width: 96, height: 26, fontSize: 12 }} value={ref} onChange={e => setRef(e.target.value)} placeholder="UTR / ref" />
+    <label className="file-btn" style={{ fontSize: 11.5 }}><input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={e => { const f = e.target.files?.[0]; if (f) setRc(f.name); }} />{rc ? `📎 ${rc}` : 'receipt (optional)'}</label>
+    <button type="button" className="btn sm primary" onClick={() => onPay(ref.trim() || null, rc || null)}>Paid ✓</button></span>;
+}
 const DOC_LABEL: Record<NonNullable<PoInvoice['doc']>, string> = { invoice: 'Invoice', 'debit-note': 'Debit note', 'credit-note': 'Credit note', other: 'Other' };
 export function PoInvoicesSection({ o, prod }: { o: ProductionOrder; prod: boolean }) {
-  const { addPoInvoice, removePoInvoice, generateSupplyInvoice, addPoPayment, removePoPayment } = useApp();
+  const { addPoInvoice, removePoInvoice, generateSupplyInvoice, addPoPayment, removePoPayment, matchPoInvoice, payPoInvoice, role } = useApp();
+  const fin = role === 'finance' || role === 'owner';   // 7 Dec 2026: finance matches the physical invoice and marks it paid
   const led = poLedgerOf(o); const supply = supplyLinesOf(o); const supplyTotal = supply.reduce((x, l) => x + l.amount, 0);
   const generated = (o.poInvoices ?? []).some(r => r.lines?.length);
   const [view, setView] = useState<PoInvoice | null>(null);
@@ -326,7 +334,7 @@ export function PoInvoicesSection({ o, prod }: { o: ProductionOrder; prod: boole
         {x.tone && <span className={`step-block-dot ${x.tone}`} aria-hidden />}{x.label}</button>)}
     </div>
     {part === 'docs' && <div style={{ overflowX: 'auto' }}><table className="t compact inv-lines">
-      <thead><tr><th>Document</th><th>No.</th><th>What</th><th className="num">Amount ₹</th><th>Who pays</th><th>File</th><th></th></tr></thead>
+      <thead><tr><th>Document</th><th>No.</th><th>What</th><th className="num">Amount ₹</th><th>Who pays</th><th>File</th><th>Physical invoice</th><th>Paid</th><th></th></tr></thead>
       <tbody>{rows.map(r => <tr key={r.id}>
         <td><Pill tone={r.doc === 'credit-note' ? 'good' : r.doc === 'debit-note' ? 'risk' : 'neutral'}>{DOC_LABEL[r.doc ?? 'invoice']}</Pill></td>
         <td className="mono text-[12px]">{r.no}</td>
@@ -334,6 +342,10 @@ export function PoInvoicesSection({ o, prod }: { o: ProductionOrder; prod: boole
         <td className="num">{fmtMoney(r.amount)}</td>
         <td><Pill tone={r.direction === 'factory-to-bsc' ? 'warn' : 'info'}>{PAYER[r.direction]}</Pill></td>
         <td className="text-[12px]">{r.lines?.length ? <button type="button" className="vlink" onClick={() => setView(r)}>view invoice</button> : r.file ? <span className="vlink">{r.file}</span> : <span style={faint}>—</span>}</td>
+        {/* 7 Dec 2026: only what BSC pays needs matching and paying; what the factory owes BSC is adjusted against the PO */}
+        <td className="text-[12px]">{r.direction !== 'factory-to-bsc' ? <span style={faint}>—</span> : fin && !r.paid ? <label className="tna-need"><input type="checkbox" checked={!!r.matched} onChange={e => matchPoInvoice(o.id, r.id, e.target.checked)} />{r.matched ? 'matched' : 'to match'}</label> : r.matched ? <span style={{ color: 'var(--good)' }}>✓ matched</span> : <span style={{ color: 'var(--warn)' }}>to match · finance</span>}</td>
+        <td className="text-[12px]">{r.direction !== 'factory-to-bsc' ? <span style={faint}>adjusted</span> : r.paid ? <span><Pill tone="good">Yes</Pill> <span style={faint}>{fmtDate(r.paid.on)}{r.paid.ref ? ` · ${r.paid.ref}` : ''}</span>{r.paid.receipt ? <> <span className="att-chip"><span aria-hidden>📎</span>{r.paid.receipt}</span></> : null}</span>
+          : fin ? (r.matched ? <PayInline onPay={(ref, rc) => payPoInvoice(o.id, r.id, ref, rc)} /> : <span style={faint}>No · match first</span>) : <Pill tone="warn">No</Pill>}</td>
         <td>{prod && <button type="button" className="vlink text-[11.5px]" onClick={() => removePoInvoice(o.id, r.id)}>×</button>}</td>
       </tr>)}
       {prod && <tr>

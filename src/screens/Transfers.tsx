@@ -194,6 +194,7 @@ export function MaterialSendList({ o, can }: { o: ProductionOrder; can: boolean 
     setShip(''); setDisp(''); setPick({}); setQty({}); };
   return <div>
     <div className="flex gap-4 flex-wrap text-[12.5px] pb-2"><span><b>{sl.toSend.length}</b> <span style={faint}>to send</span></span><span><b>{sl.sent.length}</b> <span style={faint}>sent</span></span>{sl.dropped.length > 0 && <span><b>{sl.dropped.length}</b> <span style={faint}>no longer to be sent · PO revised</span></span>}</div>
+    <ReturnsList o={o} can={can} />
     {can && sl.toSend.length > 0 && <div className="tn-batch">
       <div className="flex items-center gap-2 flex-wrap pb-2"><b className="text-[13px]">Send now</b><span className="text-[12.5px]" style={faint}>· {going.length} of {sl.toSend.length} items ticked · {fmtMoney(value)}</span>
         <button type="button" className="vlink text-[12px] ml-auto" onClick={() => setPick(Object.fromEntries(sl.toSend.map(({ t, l }) => [keyOf(t, l.idx), !allOn])))}>{allOn ? 'untick all' : 'tick all'}</button></div>
@@ -226,5 +227,29 @@ export function MaterialSendList({ o, can }: { o: ProductionOrder; can: boolean 
             : can ? <Pill tone={isPicked(k) ? 'warn' : 'neutral'}>{isPicked(k) ? 'goes in this shipment' : 'later'}</Pill>
             : <Pill tone="warn">to send · Desai</Pill>}</td>
         </tr>; })}</tbody></table></div>
+  </div>;
+}
+
+/* 7 Dec 2026: the PO was reduced after material went out: the excess comes back from the factory. Desai confirms what came back
+   and uploads the debit note against it; it is logged on the PO's invoices and notes. */
+function ReturnsList({ o, can }: { o: ProductionOrder; can: boolean }) {
+  const { confirmReturn } = useApp(); const rs = o.materialReturns ?? [];
+  const [st, setSt] = useState<Record<string, { qty: string; no: string; amt: string; file: string }>>({});
+  if (!rs.length) return null;
+  const get = (r: typeof rs[number]) => st[r.id] ?? { qty: String(r.qty), no: '', amt: String(Math.round(r.qty * r.rate)), file: '' };
+  const set = (id: string, p: Partial<{ qty: string; no: string; amt: string; file: string }>) => setSt(x => ({ ...x, [id]: { ...get(rs.find(r => r.id === id)!), ...p } }));
+  return <div className="tn-batch" style={{ borderColor: 'var(--warn)' }}>
+    <div className="flex items-center gap-2 flex-wrap pb-2"><b className="text-[13px]">To come back</b><span className="text-[12.5px]" style={faint}>· the PO was reduced after this went out; confirm what the factory returns and upload the debit note</span></div>
+    <div className="tn-wrap"><table className="t compact"><thead><tr><th>Material</th><th className="num">To come back</th><th className="num">Received back</th><th>Debit note</th><th></th></tr></thead>
+      <tbody>{rs.map(r => { const v = get(r); const done = !!r.receivedOn; return <tr key={r.id}>
+        <td><div className="font-medium">{r.item}</div><div className="text-[11px]" style={faint}>PO revision {r.rev} · {fmtDate(r.on)}</div></td>
+        <td className="num"><b>{r.qty}</b> {r.unit}</td>
+        <td className="num">{done ? <span>{r.receivedQty} {r.unit}{(r.receivedQty ?? 0) < r.qty ? <div className="text-[11px]" style={{ color: 'var(--risk)' }}>{Math.round((r.qty - (r.receivedQty ?? 0)) * 100) / 100} {r.unit} not back</div> : null}</span>
+          : can ? <input className="input tn-in" type="number" min={0} value={v.qty} onChange={e => set(r.id, { qty: e.target.value })} /> : <span style={faint}>—</span>}</td>
+        <td className="text-[12px]">{done ? <span><span className="mono">{r.note?.no}</span> · {fmtMoney(r.note?.amount ?? 0)}{r.note?.file ? <> <span className="att-chip"><span aria-hidden>📎</span>{r.note.file}</span></> : null}</span>
+          : can ? <span className="flex gap-1 items-center flex-wrap"><input className="input" style={{ width: 100 }} value={v.no} onChange={e => set(r.id, { no: e.target.value })} placeholder="DN no." /><input className="input" type="number" style={{ width: 86 }} value={v.amt} onChange={e => set(r.id, { amt: e.target.value })} placeholder="₹" />
+              <label className="file-btn"><input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={e => { const f = e.target.files?.[0]; if (f) set(r.id, { file: f.name }); }} />{v.file ? `📎 ${v.file}` : 'upload'}</label></span> : <span style={faint}>Desai</span>}</td>
+        <td>{done ? <Pill tone="good">received {fmtDate(r.receivedOn!)}</Pill> : can ? <Button size="sm" variant="primary" disabled={!v.no.trim() || !(Number(v.amt) > 0) || !v.file} onClick={() => confirmReturn(o.id, r.id, Number(v.qty) || 0, { no: v.no.trim(), amount: Number(v.amt), file: v.file || null })}>Confirm back</Button> : <Pill tone="warn">to come back</Pill>}</td>
+      </tr>; })}</tbody></table></div>
   </div>;
 }
