@@ -71,7 +71,9 @@ export function ApprovalSection({ o, prod, preset, onGo }: { o: ProductionOrder;
       </div>
       {(() => { const k = approvalCommercialsOf(o); const pc = (x: number) => `${Math.round(x * 100)}%`; const doc = a.doc ?? o.poDoc;
         return <div className="appr-numbers">
-          <div><span>Manufacturing cost</span><b>{fmtMoney(k.cost)} / pc</b><em>from {k.costFrom}</em></div>
+          <div className="appr-cogs"><span>Direct cost (COGS) / pc</span><b>{fmtMoney(k.cost)} / pc</b>
+            <ul>{k.lines.map(l => <li key={l.key}><i>{l.key === 'make' ? `Factory's price · ${k.costFrom}` : l.label}</i><s>{fmtMoney(Math.round(l.amount))}</s></li>)}</ul>
+            <em>the factory's quote plus what BSC pays on top</em></div>
           <div><span>MRP</span><b>{k.mrp != null ? fmtMoney(k.mrp) : '—'}</b><em>{k.mrpInEnigma ? 'as added to Enigma' : 'by the multiplier · not in Enigma yet'}</em></div>
           <div className={k.gap != null && k.gap < 0 ? 'bad' : 'ok'}><span>Intake margin</span><b>{k.margin != null ? pc(k.margin) : '—'}</b><em title="(MRP − cost) ÷ MRP; the 60% norm is an example to confirm">(MRP − cost) ÷ MRP · norm {pc(k.norm)}{k.gap != null ? ` · ${k.gap < 0 ? `${Math.round(-k.gap * 100)} points under` : k.gap > 0 ? `${Math.round(k.gap * 100)} points over` : 'at the norm'}` : ''}</em></div>
           <div className={k.ros == null ? 'bad' : ''}><span>Rate of sale</span><b>{k.ros != null ? `${k.ros} pcs / week` : 'not given'}</b><em>category's expected sale</em></div>

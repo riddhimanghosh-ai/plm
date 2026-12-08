@@ -1286,6 +1286,10 @@ table.fab-t tfoot td { border-top: 1.5px solid var(--line); background: var(--su
 .appr-numbers > div { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; background: var(--surface); display: flex; flex-direction: column; }
 .appr-numbers span { font-size: 12px; color: var(--ink-faint); } .appr-numbers b { font-size: 17px; font-weight: 650; } .appr-numbers em { font-style: normal; font-size: 12px; color: var(--ink-faint); }
 .appr-numbers .bad { border-left: 3px solid var(--risk); } .appr-numbers .bad em, .appr-numbers .bad b { color: var(--risk); }
+.appr-numbers .appr-cogs ul { list-style: none; margin: 4px 0 2px; padding: 0; font-size: 12px; }
+.appr-numbers .appr-cogs li { display: flex; justify-content: space-between; gap: 8px; padding: 1px 0; color: var(--ink-soft); }
+.appr-numbers .appr-cogs li i { font-style: normal; } .appr-numbers .appr-cogs li s { text-decoration: none; font-variant-numeric: tabular-nums; }
+.appr-numbers .appr-cogs { grid-column: span 2; }
 .appr-numbers .ok { border-left: 3px solid var(--good); } .appr-numbers .warn { border-left: 3px solid var(--warn); } .appr-numbers .warn em { color: var(--warn); }
 .tn-t tr.tn-dropped td { text-decoration: line-through; color: var(--ink-faint); background: color-mix(in srgb, var(--ink-faint) 6%, transparent); }
 .tn-t tr.tn-dropped td:last-child { text-decoration: none; }

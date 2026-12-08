@@ -555,14 +555,14 @@ export const DEFAULT_PO_TERMS = `${45} days from receipt at the warehouse`;
 export const termsOf = (d: PoDoc) => ({ base: d.paymentTerms, deviation: d.termsDeviation ?? null, effective: d.termsDeviation?.terms ?? d.paymentTerms,
   line: d.termsDeviation ? `${d.termsDeviation.terms} (deviation from ${d.paymentTerms}: ${d.termsDeviation.why})` : d.paymentTerms });
 
-/* 26 Nov 2026 (discovery): what HOD and finance see before they approve — the manufacturing cost per piece, the MRP,
+/* 26 Nov 2026 (discovery): what HOD and finance see before they approve — the direct cost (COGS) per piece, the MRP,
    the intake margin against the category's norm, and the category's rate of sale */
 /* margin = (MRP − cost) ÷ MRP; the norm is 60%, an example from the call, still to be confirmed per category */
 export const MARGIN_NORM: Record<string, number> = { 'RTW CMT shirts': 0.6, 'RTW FOB shirts': 0.6, 'Bottoms / Knitwear / Jackets': 0.6 };
 export function approvalCommercialsOf(o: ProductionOrder) {
   const dc = directCostOf(o); const mrp = o.enigmaProduct?.mrp ?? dc.mrpBy ?? null; const cost = Math.round(dc.total);
   const margin = mrp ? (mrp - cost) / mrp : null; const norm = MARGIN_NORM[o.category] ?? 0.6;
-  return { cost, costFrom: dc.fobFrom, mrp, mrpInEnigma: !!o.enigmaProduct, margin, norm, gap: margin != null ? margin - norm : null, ros: o.rateOfSale ?? null };
+  return { cost, costFrom: dc.fobFrom, lines: dc.lines.filter(l => l.amount), mrp, mrpInEnigma: !!o.enigmaProduct, margin, norm, gap: margin != null ? margin - norm : null, ros: o.rateOfSale ?? null };
 }
 
 /* 26 Nov 2026: who gets the invoice when Desai sends a material: the factory, its merchandiser, production and finance */
